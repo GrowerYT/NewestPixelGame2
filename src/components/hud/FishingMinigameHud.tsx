@@ -38,6 +38,7 @@ import {
   FishReelerImpactSvg,
   FishSizeEmblemSvg,
   ModalCloseXSvg,
+  PerfectNetCrestSvg,
   PhaseBobberCancelSvg,
   PhaseHookStrikeSvg,
   PhaseJigLureSvg,
@@ -1326,8 +1327,9 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                   {caughtFishSummary.isPerfect && (
                     <span
                       data-testid="fishing-catch-badge-perfect"
-                      className="rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-cyan-500/25 text-cyan-200 border border-cyan-400/55"
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-cyan-500/25 text-cyan-200 border border-cyan-400/55"
                     >
+                      <PerfectNetCrestSvg className="w-3 h-3" />
                       PERFECT!
                     </span>
                   )}

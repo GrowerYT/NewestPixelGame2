@@ -1398,6 +1398,21 @@ export class BlockgroveEngine {
         }
       }
     }
+    if (!found && isPondRodItemId(this.selectedItemId)) {
+      const { fluidType, fluidLevel } = ensureFluidArrays(w);
+      pondScan: for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const tx = cx + dx;
+          const ty = cy + dy;
+          if (tx < 0 || ty < 0 || tx >= w.width || ty >= w.height) continue;
+          const idx = ty * w.width + tx;
+          if (fluidType[idx] === 1 && fluidLevel[idx] > 0) {
+            found = { id: 'pond_cast', label: 'Pond Water', action: 'Tap water to cast line', tone: 'cyan' };
+            break pondScan;
+          }
+        }
+      }
+    }
     const nextId = found?.id ?? null;
     if (nextId !== this.lastNearbyPromptId) {
       this.lastNearbyPromptId = nextId;

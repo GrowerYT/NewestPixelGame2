@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Compass,
   Crosshair,
   Eye,
@@ -84,6 +85,7 @@ const RoleBadgeIcon: React.FC<{
 };
 
 export interface PauseMenuModalProps {
+  initialSection?: 'main' | 'guide';
   worldName: string;
   playerId?: string;
   playerName: string;
@@ -204,6 +206,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
       | 'explorer_profile'
       | 'explorer_friends'
       | 'options'
+      | 'guide'
       | 'admin'
       | 'session'
     >('root');
@@ -370,6 +373,18 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                 </span>
               </button>
 
+              <button
+                type="button"
+                data-testid="menu-category-guide"
+                onClick={() => setMenuSection('guide')}
+                className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center gap-2 cursor-pointer hover:!border-[#38bdf8] hover:!bg-[#0d223d] transition-colors"
+              >
+                <BookOpen className="w-4 h-4 text-[#38bdf8] shrink-0" />
+                <span className="font-pixel text-[11px] uppercase text-[#ecf6ff] truncate">
+                  Quick Guide
+                </span>
+              </button>
+
 
               {role === 'admin' && (
                 <button
@@ -405,6 +420,64 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                   Session
                 </span>
               </button>
+            </div>
+          )}
+
+          {menuSection === 'guide' && (
+            <div data-testid="pause-guide-panel" className="flex flex-col gap-3 text-[11px] text-[#cfe3fb]">
+              <div className="pixel-slot p-3 flex flex-col gap-2">
+                <div className="font-pixel text-[11px] uppercase tracking-wider text-[#7dd3fc]">
+                  Desktop Controls &amp; Hotkeys
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Move / Jump</span>
+                    <kbd className="font-mono-num text-[#fde68a]">WASD</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Cycle Hotbar</span>
+                    <kbd className="font-mono-num text-[#fde68a]">Q / E</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Backpack</span>
+                    <kbd className="font-mono-num text-[#fde68a]">I / B</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Wardrobe</span>
+                    <kbd className="font-mono-num text-[#fde68a]">U</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Marketplace</span>
+                    <kbd className="font-mono-num text-[#fde68a]">M</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Profile</span>
+                    <kbd className="font-mono-num text-[#fde68a]">P</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Menu / Back</span>
+                    <kbd className="font-mono-num text-[#fde68a]">Esc</kbd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-[#061121]/70 px-2 py-1 rounded">
+                    <span className="text-[#9ec3eb]">Quick Guide</span>
+                    <kbd className="font-mono-num text-[#fde68a]">?</kbd>
+                  </div>
+                </div>
+              </div>
+              <div className="pixel-slot p-3 flex flex-col gap-2 leading-relaxed">
+                <div className="font-pixel text-[11px] uppercase tracking-wider text-[#6ee7b7]">
+                  Core Loops
+                </div>
+                <p>
+                  <strong className="text-white">Farming:</strong> Plant seeds on dirt/soil, water with the Watering Can, and harvest once the crop aura glows.
+                </p>
+                <p>
+                  <strong className="text-white">Pond Fishing:</strong> Tap water with a Pond Rod. Use <strong className="text-[#7dd3fc]">Jig</strong> to speed bites, avoid hooking fake nibbles, tap <strong className="text-[#6ee7b7]">HOOK!</strong> on the splash, track inside the Drag Box (watch for archetype moves!), spin the Reeler CCW during Daze, and tap <strong className="text-[#fde047]">SCOOP!</strong> in the green zone for a Perfect Net.
+                </p>
+                <p>
+                  <strong className="text-white">Homeworld Machines:</strong> Tap the <strong className="text-[#7dd3fc]">World Core</strong> to expand your Homeworld, <strong className="text-[#6ee7b7]">Aquamint Press</strong> to process fish, and <strong className="text-[#fbbf24]">Fishing Station</strong> to upgrade rods.
+                </p>
+              </div>
             </div>
           )}
 

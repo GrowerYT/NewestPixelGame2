@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Store } from 'lucide-react';
 import {
   getItemDef,
   ITEM_IDS,
@@ -490,6 +491,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const trackedOrientation = useViewportOrientation();
   const activeOrientation: DeviceOrientation = orientation ?? trackedOrientation;
   const isPortrait = activeOrientation === 'portrait';
+  const [pauseInitialSection, setPauseInitialSection] = useState<'main' | 'guide'>('main');
   const isFishingActive = Boolean(fishingSnapshot && fishingSnapshot.phase !== 'IDLE_READY');
   const isMacroFishing = Boolean(
     fishingSnapshot &&
@@ -951,14 +953,32 @@ export const GameHud: React.FC<GameHudProps> = ({
               </button>
             )}
 
+            {onOpenMarketplace && (
+              <button
+                type="button"
+                tabIndex={-1}
+                data-testid="hud-quick-shop-btn"
+                aria-label="Marketplace"
+                title="Marketplace (M)"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onOpenMarketplace();
+                }}
+                className="hud-glass-btn hud-glass-btn--cyan touch-hit-expand relative w-[42px] h-[42px] cursor-pointer shrink-0 flex items-center justify-center"
+              >
+                <Store className="w-5 h-5 text-[#7dd3fc] shrink-0" />
+              </button>
+            )}
+
             <button
               type="button"
               tabIndex={-1}
               data-testid="hud-menu-button"
               aria-label="Menu"
-              title="Menu"
+              title="Menu & Guide (Esc / ?)"
               onClick={(e) => {
                 e.currentTarget.blur();
+                setPauseInitialSection('main');
                 onPause();
               }}
               className="hud-glass-btn hud-glass-btn--cyan touch-hit-expand relative w-[42px] h-[42px] cursor-pointer shrink-0"
@@ -1684,6 +1704,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {mode === 'paused' && (
         <Suspense fallback={<div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040814]/50"><HudLazyFallback label="Loading Menu..." /></div>}>
           <PauseMenuModal
+            initialSection={pauseInitialSection}
           worldName={worldName}
           ownedWorldName={ownedWorldName}
           playerId={playerId}
