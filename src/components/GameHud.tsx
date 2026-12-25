@@ -230,6 +230,7 @@ interface GameHudProps {
   onFishingReelerHoldKeyChange?: (held: boolean) => void;
   onFishingActionPress?: () => void;
   onFishingCancelWaiting?: () => void;
+  onFishingJig?: () => void;
   onSubscribeFishingFrame?: (listener: (snap: FishingMinigameSnapshot) => void) => () => void;
   caughtFishSummary?: CaughtFishSummary | null;
   onDismissCaughtFish?: () => void;
@@ -434,6 +435,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onFishingReelerHoldKeyChange,
   onFishingActionPress,
   onFishingCancelWaiting,
+  onFishingJig,
   onSubscribeFishingFrame,
   caughtFishSummary = null,
   onDismissCaughtFish,
@@ -1879,6 +1881,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           onReelerHoldKeyChange={onFishingReelerHoldKeyChange}
           onActionPress={onFishingActionPress ?? (() => {})}
           onCancelWaiting={onFishingCancelWaiting ?? (() => {})}
+          onJig={onFishingJig}
           onSubscribeFrame={onSubscribeFishingFrame}
           caughtFishSummary={caughtFishSummary}
           onDismissCaughtFish={onDismissCaughtFish}

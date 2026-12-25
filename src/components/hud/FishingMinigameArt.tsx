@@ -721,4 +721,59 @@ export const PixelDamageBurstSvg: React.FC = () => (
   </svg>
 );
 
+export const PhaseJigLureSvg: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden="true" className={`shrink-0 ${className}`}>
+    <path d="M12 2V9" stroke="#bae6fd" strokeWidth={1.8} strokeLinecap="round" />
+    <path d="M12 9C15.5 9 17 12.5 14.5 15.5L12 18L9.5 15.5C7 12.5 8.5 9 12 9Z" fill="#38bdf8" stroke="#e0f2fe" strokeWidth={1.2} />
+    <circle cx="12" cy="12.5" r="1.5" fill="#fef08a" />
+    <path d="M5 17C7 19.5 9.5 21 12 21C14.5 21 17 19.5 19 17" fill="none" stroke="#67e8f9" strokeWidth={1.4} strokeLinecap="round" strokeDasharray="2 2" />
+  </svg>
+);
+
+export const SignatureMoveIconSvg: React.FC<{
+  move: 'current_surge' | 'jet_dash' | 'deep_dive' | 'mirage_feint' | 'abyssal_shift' | 'second_wind';
+  className?: string;
+}> = ({ move, className = '' }) => {
+  if (move === 'jet_dash') {
+    return (
+      <svg viewBox="0 0 18 18" width={14} height={14} aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path d="M10.5 1.5L3.5 10H9L7.5 16.5L14.5 8H9L10.5 1.5Z" fill="#34d399" stroke="#ecfdf5" strokeWidth={1} strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (move === 'deep_dive') {
+    return (
+      <svg viewBox="0 0 18 18" width={14} height={14} aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path d="M9 2V12M9 12L4.5 8M9 12L13.5 8M4 14.5H14" fill="none" stroke="#fbbf24" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (move === 'mirage_feint') {
+    return (
+      <svg viewBox="0 0 18 18" width={14} height={14} aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path d="M9 1.8L10.8 6.8L16 9L10.8 11.2L9 16.2L7.2 11.2L2 9L7.2 6.8L9 1.8Z" fill="#c084fc" stroke="#f3e8ff" strokeWidth={1} strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (move === 'second_wind') {
+    return (
+      <svg viewBox="0 0 18 18" width={14} height={14} aria-hidden="true" className={`shrink-0 ${className}`}>
+        <path d="M9.5 1.5C11 4.5 14 6.5 14 10.5C14 13.5 11.8 16 9 16C6.2 16 4 13.5 4 10.5C4 8.5 5 6.8 6.5 5.5C6.5 7.2 7.5 8.2 8.5 8.2C8 5.8 8.4 3.4 9.5 1.5Z" fill="#fb923c" stroke="#fef08a" strokeWidth={1} strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 18 18" width={14} height={14} aria-hidden="true" className={`shrink-0 ${className}`}>
+      <path d="M2 7C4.5 4.5 6.5 9.5 9 7C11.5 4.5 13.5 9.5 16 7M2 12C4.5 9.5 6.5 14.5 9 12C11.5 9.5 13.5 14.5 16 12" fill="none" stroke="#38bdf8" strokeWidth={1.6} strokeLinecap="round" />
+    </svg>
+  );
+};
+
+export const PerfectNetCrestSvg: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true" className={`shrink-0 ${className}`}>
+    <path d="M12 2L14.8 7.6L21 8.5L16.5 12.9L17.6 19L12 16.1L6.4 19L7.5 12.9L3 8.5L9.2 7.6L12 2Z" fill="#facc15" stroke="#fefce8" strokeWidth={1.2} strokeLinejoin="round" />
+    <path d="M9.5 12L11.2 13.7L14.8 10.1" fill="none" stroke="#422006" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 

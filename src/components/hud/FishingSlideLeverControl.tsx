@@ -12,6 +12,7 @@ interface FishingSlideLeverControlProps {
   overlapping: boolean;
   surgeActive: boolean;
   lineTensionDepleting: boolean;
+  heavyDragActive?: boolean;
   onPullTargetChange?: (normX: number | null) => void;
   onSubscribeFrame?: (listener: (snap: FishingMinigameSnapshot) => void) => () => void;
 }
@@ -28,6 +29,7 @@ export const FishingSlideLeverControl: React.FC<FishingSlideLeverControlProps> =
   overlapping,
   surgeActive,
   lineTensionDepleting,
+  heavyDragActive = false,
   onPullTargetChange,
   onSubscribeFrame,
 }) => {

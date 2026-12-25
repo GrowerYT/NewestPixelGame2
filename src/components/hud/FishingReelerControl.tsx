@@ -7,12 +7,13 @@ import {
   normalizeAngle0To2Pi,
   type ReelerPointerSample,
 } from '../../game/fishingReelerMath.ts';
-import type { FishingMinigameSnapshot } from '../../game/fishing.ts';
+import type { FishArchetypeId, FishingMinigameSnapshot } from '../../game/fishing.ts';
 import { openingFrameTick } from '../../game/openingFrameTick.ts';
 
 interface FishingReelerControlProps {
   initialAngleRad: number;
   dazeCycleCount: number;
+  archetype?: FishArchetypeId;
   onDragBegin?: (sample: Pick<ReelerPointerSample, 'dx' | 'dy' | 'radius'>) => void;
   onPointerSample: (sample: ReelerPointerSample) => void;
   onDragEnd?: () => void;
@@ -60,11 +61,22 @@ function describeCcwLagArc(pinAngle: number, lagDeltaRad: number): string {
 export const FishingReelerControl: React.FC<FishingReelerControlProps> = ({
   initialAngleRad,
   dazeCycleCount,
+  archetype = 'cruiser',
   onDragBegin,
   onPointerSample,
   onDragEnd,
   onSubscribeFrame,
 }) => {
+  const archetypeAccent =
+    archetype === 'sprinter'
+      ? '#34d399'
+      : archetype === 'tank'
+        ? '#fbbf24'
+        : archetype === 'trickster'
+          ? '#c084fc'
+          : archetype === 'apex'
+            ? '#fde047'
+            : '#38bdf8';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pinGroupRef = useRef<SVGGElement | null>(null);
   const crankArmGroupRef = useRef<SVGGElement | null>(null);
@@ -79,6 +91,7 @@ export const FishingReelerControl: React.FC<FishingReelerControlProps> = ({
   const lastSampleTsRef = useRef<number>(0);
   const lastCumulativeCcwRef = useRef<number>(0);
   const glowIntensityRef = useRef<number>(0);
+  const visualAngleRef = useRef<number>(initialAngleRad);
   const offTrackFlashTimerRef = useRef<number | null>(null);
   const [overspeedActive, setOverspeedActive] = useState(false);
   const [offTrackZone, setOffTrackZone] = useState<'hollow_center' | 'outside_track' | null>(null);
@@ -197,8 +210,8 @@ export const FishingReelerControl: React.FC<FishingReelerControlProps> = ({
         outerBezelRef.current.setAttribute('stroke', '#f97316');
         outerBezelRef.current.setAttribute('stroke-width', (3.0 + clampedOver * 1.8).toFixed(1));
       } else {
-        outerBezelRef.current.setAttribute('stroke', pointerIdRef.current !== null ? '#fde047' : '#fb7185');
-        outerBezelRef.current.setAttribute('stroke-width', '2.8');
+        outerBezelRef.current.setAttribute('stroke', pointerIdRef.current !== null ? '#fde047' : archetypeAccent);
+        outerBezelRef.current.setAttribute('stroke-width', pointerIdRef.current !== null ? '3.4' : '2.8');
       }
     }
   };
@@ -227,8 +240,15 @@ export const FishingReelerControl: React.FC<FishingReelerControlProps> = ({
       }
       const nextOver = snap.reelerOverSpeedRatio > 0.18;
       setOverspeedActive((cur) => (cur === nextOver ? cur : nextOver));
+      let angleDiff = normalizeAngle0To2Pi(snap.reelerPinAngleRad - visualAngleRef.current);
+      if (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      if (Math.abs(angleDiff) > 1.2) {
+        visualAngleRef.current = snap.reelerPinAngleRad;
+      } else {
+        visualAngleRef.current = normalizeAngle0To2Pi(visualAngleRef.current + angleDiff * 0.42);
+      }
       renderPinAndLag(
-        snap.reelerPinAngleRad,
+        visualAngleRef.current,
         glowIntensityRef.current,
         snap.reelerLagDeltaRad,
         snap.reelerOverSpeedRatio,
@@ -329,26 +349,44 @@ export const FishingReelerControl: React.FC<FishingReelerControlProps> = ({
       onPointerMove={(e) => {
         if (pointerIdRef.current !== e.pointerId) return;
         e.stopPropagation();
-        const coords = computeSampleCoords(e.clientX, e.clientY);
-        if (!coords) return;
-        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const dtSec = (now - lastSampleTsRef.current) / 1000;
-        if (!(dtSec > 0)) return;
-        lastSampleTsRef.current = now;
+        const nativeEvt = e.nativeEvent as PointerEvent & {
+          getCoalescedEvents?: () => PointerEvent[];
+        };
+        const events =
+          typeof nativeEvt.getCoalescedEvents === 'function'
+            ? nativeEvt.getCoalescedEvents()
+            : [];
+        const samples = events.length > 0 ? events : [nativeEvt];
+        const minClampR = DEFAULT_REELER_MIN_TRACK_RADIUS_RATIO + 0.06;
+        const maxClampR = DEFAULT_REELER_MAX_RADIUS_RATIO - 0.06;
 
-        // Forward sample to math engine (which rejects off-track movement with 0 damage)
-        onPointerSampleRef.current({
-          ...coords,
-          dtSec,
-        });
-
-        // STRICT REELER TRACK CONFINEMENT SAFEGUARD:
-        // If the dragging finger wanders inside the center hub OR outside the outer track rim,
-        // immediately disengage the drag so the player must stay on the circular track!
-        const trackHit = isPointerOnReelerTrack(coords.dx, coords.dy, coords.radius);
-        if (!trackHit.onTrack) {
-          triggerOffTrackFlash(trackHit.zone === 'hollow_center' ? 'hollow_center' : 'outside_track');
-          releasePointer(e.currentTarget);
+        for (const evt of samples) {
+          const coords = computeSampleCoords(evt.clientX, evt.clientY);
+          if (!coords) continue;
+          const dist = Math.hypot(coords.dx, coords.dy);
+          const ratio = dist / Math.max(1, coords.radius);
+          if (ratio < 0.32) {
+            triggerOffTrackFlash('hollow_center');
+            continue;
+          }
+          // Smoothly clamp drifted pointer onto the valid circular track corridor so fast cranking never drops
+          let clampedDx = coords.dx;
+          let clampedDy = coords.dy;
+          if (ratio < minClampR || ratio > maxClampR) {
+            const targetDist = Math.max(minClampR, Math.min(maxClampR, ratio)) * coords.radius;
+            const scale = targetDist / Math.max(0.001, dist);
+            clampedDx = coords.dx * scale;
+            clampedDy = coords.dy * scale;
+          }
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const dtSec = Math.max(0.001, (now - lastSampleTsRef.current) / 1000);
+          lastSampleTsRef.current = now;
+          onPointerSampleRef.current({
+            dx: clampedDx,
+            dy: clampedDy,
+            radius: coords.radius,
+            dtSec,
+          });
         }
       }}
       onPointerUp={(e) => {

@@ -1530,7 +1530,12 @@ export function App() {
       return prev;
     });
     engineRef.current?.setLocalFishingPhase(snap.phase, snap.fishRunActive);
-    if (snap.lastEvent === 'catch_landed') {
+    if (snap.phase === 'LAND_READY') {
+      fishingInputRef.current = { left: false, right: false };
+      ctrl.setAnalogInput(null);
+      ctrl.setReticlePullTarget(null);
+      setFishingSnapshot(snap);
+    } else if (snap.lastEvent === 'catch_landed') {
       fishingInputRef.current = { left: false, right: false };
       ctrl.setAnalogInput(null);
       ctrl.setReticlePullTarget(null);
@@ -1539,6 +1544,15 @@ export function App() {
       completePondFishCatch();
     }
   }, [completePondFishCatch]);
+
+  const handleFishingJig = useCallback(() => {
+    const ctrl = fishingControllerRef.current;
+    if (!ctrl || ctrl.getPhase() !== 'WAITING') return;
+    const res = ctrl.triggerJig();
+    setFishingSnapshot(res.snapshot);
+    const pid = profileRef.current?.id ?? 'player';
+    engineRef.current?.triggerFishingJig(pid);
+  }, []);
 
   const handleFishingCancelWaiting = useCallback(() => {
     const ctrl = fishingControllerRef.current;
@@ -1576,6 +1590,9 @@ export function App() {
     }
 
     if (prevPhase === 'LAND_READY' && res.snapshot.lastEvent === 'catch_landed') {
+      if (res.snapshot.landPerfectNet) {
+        engineRef.current?.triggerFishingVisualPulse('perfect_net');
+      }
       fishingInputRef.current = { left: false, right: false };
       ctrl.setReticlePullTarget(null);
       hapticsRef.current?.cancelAll();
@@ -1626,7 +1643,8 @@ export function App() {
       const ctrl = fishingControllerRef.current;
       if (!ctrl || ctrl.getPhase() === 'IDLE_READY') return;
 
-      const prevPhase = ctrl.getPhase();
+      const prevSnap = ctrl.getSnapshot();
+      const prevPhase = prevSnap.phase;
       let res = ctrl.step(dt);
       if (res.snapshot.phase === 'DAZE_REELER' && reelerKeyHeldRef.current) {
         const holdOmega = DEFAULT_REELER_MAX_ANGULAR_SPEED_RAD * 0.65;
@@ -1640,10 +1658,24 @@ export function App() {
         }
       }
 
-      if (prevPhase === 'WAITING' && snap.phase === 'STRIKE_WINDOW') {
-        const pid = profileRef.current?.id ?? 'player';
-        engineRef.current?.markFishingBite(pid);
+      const pid = profileRef.current?.id ?? 'player';
+      if (snap.nibblePulseSeq !== prevSnap.nibblePulseSeq) {
+        engineRef.current?.triggerFishingNibble(pid);
       }
+      if (snap.spookedPulseSeq !== prevSnap.spookedPulseSeq) {
+        engineRef.current?.triggerFishingSpook(pid);
+      }
+      if (prevPhase === 'WAITING' && snap.phase === 'STRIKE_WINDOW') {
+        engineRef.current?.markFishingBite(pid);
+        engineRef.current?.triggerFishingVisualPulse('bite');
+      }
+      if (prevPhase === 'REELING' && snap.phase === 'DAZE_REELER') {
+        engineRef.current?.triggerFishingVisualPulse('daze');
+      }
+      if (!prevSnap.secondWindActive && snap.secondWindActive) {
+        engineRef.current?.triggerFishingVisualPulse('second_wind');
+      }
+      engineRef.current?.setLocalFishingFxTelemetry(snap.lineTensionRatio, snap.secondWindActive);
 
       setFishingSnapshot((prev) => {
         if (
@@ -1654,12 +1686,19 @@ export function App() {
           prev.lineTensionDepleting !== snap.lineTensionDepleting ||
           prev.dazeCycleCount !== snap.dazeCycleCount ||
           prev.reelerDamagePulseSeq !== snap.reelerDamagePulseSeq ||
+          prev.nibbleActive !== snap.nibbleActive ||
+          prev.spookedPulseSeq !== snap.spookedPulseSeq ||
+          prev.signaturePhase !== snap.signaturePhase ||
+          prev.signatureMove !== snap.signatureMove ||
+          prev.secondWindActive !== snap.secondWindActive ||
           prev.effectiveDepth !== snap.effectiveDepth ||
           prev.bitePayload?.itemId !== snap.bitePayload?.itemId ||
           Math.round(prev.fishStaminaRatio * 100) !== Math.round(snap.fishStaminaRatio * 100) ||
           Math.round(prev.fishHealthRatio * 100) !== Math.round(snap.fishHealthRatio * 100) ||
           Math.round(prev.lineTensionRatio * 20) !== Math.round(snap.lineTensionRatio * 20) ||
-          Math.ceil(prev.strikeRemainingSec * 10) !== Math.ceil(snap.strikeRemainingSec * 10)
+          Math.ceil(prev.strikeRemainingSec * 10) !== Math.ceil(snap.strikeRemainingSec * 10) ||
+          Math.ceil(prev.jigCooldownSec * 10) !== Math.ceil(snap.jigCooldownSec * 10) ||
+          Math.ceil(prev.landScoopRemainingSec * 10) !== Math.ceil(snap.landScoopRemainingSec * 10)
         ) {
           return snap;
         }
@@ -1672,8 +1711,12 @@ export function App() {
         ctrl.setAnalogInput(null);
         ctrl.setReticlePullTarget(null);
         hapticsRef.current?.cancelAll();
-        activeFishingCastRef.current = null;
         setFishingSnapshot(snap);
+        if (prevPhase === 'LAND_READY' && snap.lastEvent === 'catch_landed') {
+          completePondFishCatch();
+          return;
+        }
+        activeFishingCastRef.current = null;
         const pid = profileRef.current?.id ?? 'player';
         if (snap.lastEvent === 'missed_strike') {
           engineRef.current?.removeFishingCast(pid);
@@ -1825,6 +1868,7 @@ export function App() {
             onFishingReelerHoldKeyChange={handleFishingReelerHoldKeyChange}
             onFishingActionPress={handleFishingActionPress}
             onFishingCancelWaiting={handleFishingCancelWaiting}
+            onFishingJig={handleFishingJig}
             onSubscribeFishingFrame={handleSubscribeFishingFrame}
             caughtFishSummary={caughtFishSummary}
             onDismissCaughtFish={() => setCaughtFishSummary(null)}

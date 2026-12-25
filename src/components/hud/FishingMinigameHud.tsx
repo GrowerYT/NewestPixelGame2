@@ -40,7 +40,9 @@ import {
   ModalCloseXSvg,
   PhaseBobberCancelSvg,
   PhaseHookStrikeSvg,
+  PhaseJigLureSvg,
   PhaseLandNetSvg,
+  SignatureMoveIconSvg,
   SonarCaptureBracketArt,
   StatusTelemetryEmblem,
 } from './FishingMinigameArt.tsx';
@@ -100,6 +102,7 @@ interface FishingMinigameHudProps {
   onReelerHoldKeyChange?: (held: boolean) => void;
   onActionPress: () => void;
   onCancelWaiting: () => void;
+  onJig?: () => void;
   onSubscribeFrame?: (listener: (snap: FishingMinigameSnapshot) => void) => () => void;
   caughtFishSummary?: CaughtFishSummary | null;
   onDismissCaughtFish?: () => void;
@@ -118,6 +121,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
   onReelerHoldKeyChange,
   onActionPress,
   onCancelWaiting,
+  onJig,
   onSubscribeFrame,
   caughtFishSummary,
   onDismissCaughtFish,
@@ -993,9 +997,31 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
             overlapping={overlapping}
             surgeActive={fishRunActive}
             lineTensionDepleting={lineTensionDepleting}
+            heavyDragActive={snapshot.signaturePhase === 'active' && snapshot.signatureMove === 'deep_dive'}
             onPullTargetChange={onReticlePullTarget}
             onSubscribeFrame={onSubscribeFrame}
           />
+        </div>
+      )}
+
+      {/* Compact Signature Move / Second Wind Telegraph Badge (REELING) */}
+      {phase === 'REELING' && (snapshot.signaturePhase !== 'none' || snapshot.secondWindActive) && (
+        <div
+          data-testid="fishing-signature-badge"
+          className="fixed top-[calc(76px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#061325]/88 border border-[#38bdf8]/45 text-[#ecfeff] shadow-lg"
+        >
+          <SignatureMoveIconSvg
+            move={
+              snapshot.signaturePhase !== 'none' && snapshot.signatureMove
+                ? snapshot.signatureMove
+                : 'second_wind'
+            }
+          />
+          <span className="text-[11px] font-pixel font-bold uppercase tracking-wider whitespace-nowrap">
+            {snapshot.signaturePhase !== 'none' && snapshot.signatureMove
+              ? `${snapshot.signaturePhase === 'telegraph' ? 'INCOMING: ' : ''}${snapshot.signatureMove.replace('_', ' ')}`
+              : 'SECOND WIND'}
+          </span>
         </div>
       )}
 
@@ -1010,6 +1036,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
           <FishingReelerControl
             initialAngleRad={reelerPinAngleRad}
             dazeCycleCount={dazeCycleCount}
+            archetype={snapshot.fishArchetype}
             onDragBegin={onReelerDragBegin}
             onPointerSample={(sample) => onReelerPointerSample?.(sample)}
             onDragEnd={onReelerDragEnd}
@@ -1024,8 +1051,48 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-3 sm:right-6 pointer-events-auto flex items-end justify-end"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-3 sm:right-6 pointer-events-auto flex flex-col items-end gap-2"
         >
+          {phase === 'WAITING' && (snapshot.nibbleActive || snapshot.spookedMessageSec > 0) && (
+            <div
+              data-testid="fishing-wait-status-pill"
+              className={`px-3 py-1 rounded-full text-[11px] font-pixel font-bold uppercase tracking-wider border shadow-md whitespace-nowrap ${
+                snapshot.spookedMessageSec > 0
+                  ? 'bg-[#3b0d14]/90 border-[#fb7185]/70 text-[#fecdd3]'
+                  : 'bg-[#082f49]/90 border-[#67e8f9]/75 text-[#cffafe] animate-pulse'
+              }`}
+            >
+              {snapshot.spookedMessageSec > 0 ? 'Spooked! Waiting…' : 'Nibble! Wait for splash…'}
+            </div>
+          )}
+          <div className="flex items-end justify-end gap-2">
+          {phase === 'WAITING' && onJig && (
+            <button
+              type="button"
+              data-testid="fishing-jig-btn"
+              disabled={snapshot.jigCooldownSec > 0}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                openingFrameTick();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                openingFrameTick();
+                onJig();
+              }}
+              className={`relative min-w-[78px] h-[66px] sm:min-w-[88px] sm:h-[72px] px-3 fishing-seaglass-frame text-[#ecfeff] flex flex-col items-center justify-center gap-0.5 touch-none transition-transform overflow-hidden ${
+                snapshot.jigCooldownSec > 0
+                  ? 'opacity-55 cursor-not-allowed'
+                  : 'hover:brightness-110 active:scale-95 cursor-pointer'
+              }`}
+            >
+              <PhaseJigLureSvg />
+              <span className="text-[11px] font-pixel uppercase tracking-wide whitespace-nowrap">
+                {snapshot.jigCooldownSec > 0 ? `${snapshot.jigCooldownSec.toFixed(1)}s` : 'Jig'}
+              </span>
+            </button>
+          )}
           {phase === 'WAITING' && (
             <button
               type="button"
@@ -1090,6 +1157,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               </div>
             </button>
           )}
+          </div>
         </div>
       )}
 
@@ -1098,8 +1166,21 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-[calc(108px+env(safe-area-inset-bottom))] sm:bottom-[calc(118px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex items-center justify-center"
+          className="fixed bottom-[calc(108px+env(safe-area-inset-bottom))] sm:bottom-[calc(118px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-2"
         >
+          <div className="relative w-[220px] sm:w-[260px] h-3 rounded-full bg-[#041f1c]/95 border border-[#5eead4]/55 overflow-hidden shadow-lg">
+            <div
+              className="absolute inset-y-0 bg-[#10b981]/55 border-x border-[#a7f3d0]"
+              style={{
+                left: `${Math.round(snapshot.landScoopSweetMin * 100)}%`,
+                width: `${Math.round((snapshot.landScoopSweetMax - snapshot.landScoopSweetMin) * 100)}%`,
+              }}
+            />
+            <div
+              className="absolute inset-y-0 w-2 -ml-1 rounded-full bg-[#fef08a] shadow-[0_0_8px_#fde047]"
+              style={{ left: `${Math.round(snapshot.landScoopPos * 100)}%` }}
+            />
+          </div>
           <button
             type="button"
             data-testid="fishing-action-btn"
@@ -1113,14 +1194,30 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               e.stopPropagation();
               e.preventDefault();
             }}
-            className="relative min-w-[136px] h-[56px] sm:min-w-[148px] sm:h-[62px] px-5 fishing-seaglass-frame fishing-seaglass-frame--land hover:brightness-110 active:scale-95 text-[#ffffff] flex items-center justify-center gap-2 cursor-pointer touch-none transition-transform"
+            className="relative min-w-[144px] h-[56px] sm:min-w-[156px] sm:h-[62px] px-5 fishing-seaglass-frame fishing-seaglass-frame--land hover:brightness-110 active:scale-95 text-[#ffffff] flex items-center justify-center gap-2 cursor-pointer touch-none transition-transform overflow-hidden"
           >
             <ConsoleCornerPlate corner="tl" tone="emerald" className="absolute top-1 left-1 scale-75" />
             <ConsoleCornerPlate corner="tr" tone="emerald" className="absolute top-1 right-1 scale-75" />
             <PhaseLandNetSvg />
             <span className="text-sm font-pixel font-extrabold uppercase tracking-wider whitespace-nowrap">
-              LAND!
+              SCOOP!
             </span>
+            <div className="absolute inset-x-3 bottom-1 h-1 rounded-full bg-[#041f1c] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#5eead4] to-[#fef08a]"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      Math.round(
+                        (snapshot.landScoopRemainingSec / Math.max(0.1, snapshot.landScoopTotalSec)) * 100
+                      )
+                    )
+                  )}%`,
+                }}
+              />
+            </div>
           </button>
         </div>
       )}

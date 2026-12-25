@@ -17,6 +17,13 @@ export type RodHandlingQualityLevel = 1 | 2 | 3 | 4 | 5;
 export type LureStolenTrigger = 'on_bite' | 'on_hook';
 export type FishSizeTier = 'tiny' | 'small' | 'medium' | 'large' | 'huge';
 export type FishingFishRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type FishArchetypeId = 'cruiser' | 'sprinter' | 'tank' | 'trickster' | 'apex';
+export type FishSignatureMoveType =
+  | 'current_surge'
+  | 'jet_dash'
+  | 'deep_dive'
+  | 'mirage_feint'
+  | 'abyssal_shift';
 
 export interface RodInstanceStats {
   /** Overrides rod's Reel Strength (Stamina depletion speed while fish is inside Drag Box) */
@@ -167,6 +174,32 @@ export interface FishingMinigameConfig {
   slow_motion_time_scale: number;
   /** Tunable: maximum accepted counterclockwise angular speed (rad/s) during Daze / Reeler */
   reeler_max_angular_speed_rad: number;
+
+  // --- Expanded Active Wait, Archetype Signature Moves & Net-Scoop Climax ---
+  /** Tunable: duration (sec) of a bobber nibble tell during WAITING */
+  nibble_duration_sec: number;
+  /** Tunable: cooldown (sec) between optional Jig taps during WAITING */
+  jig_cooldown_sec: number;
+  /** Tunable: remaining wait time trimmed per Jig tap (sec) */
+  jig_wait_reduction_sec: number;
+  /** Tunable: minimum extra wait penalty (sec) when hooking early on a fake nibble */
+  spook_penalty_min_sec: number;
+  /** Tunable: maximum extra wait penalty (sec) when hooking early on a fake nibble */
+  spook_penalty_max_sec: number;
+  /** Tunable: remaining strike window ratio threshold for opening Stamina advantage */
+  early_hook_bonus_ratio: number;
+  /** Tunable: telegraph warning duration (sec) before a signature move activates */
+  signature_telegraph_sec: number;
+  /** Tunable: minimum cooldown (sec) between archetype signature moves */
+  signature_cooldown_min_sec: number;
+  /** Tunable: maximum cooldown (sec) between archetype signature moves */
+  signature_cooldown_max_sec: number;
+  /** Tunable: duration (sec) of the forgiving Net-Scoop landing window */
+  land_scoop_duration_sec: number;
+  /** Tunable: center [0..1] of the Net-Scoop sweet spot */
+  land_scoop_sweet_center: number;
+  /** Tunable: width [0..1] of the Net-Scoop sweet spot */
+  land_scoop_sweet_width: number;
 }
 
 export const DEFAULT_RARITY_STAMINA_MULTIPLIERS: Record<FishingFishRarity, number> = {
@@ -302,6 +335,19 @@ export const FISHING_MINIGAME_CONFIG: FishingMinigameConfig = {
   reeler_max_step_rad: DEFAULT_REELER_MATH_CONFIG.maxStepRad,
   slow_motion_time_scale: 0.62,
   reeler_max_angular_speed_rad: DEFAULT_REELER_MAX_ANGULAR_SPEED_RAD,
+
+  nibble_duration_sec: 0.65,
+  jig_cooldown_sec: 1.4,
+  jig_wait_reduction_sec: 1.15,
+  spook_penalty_min_sec: 2.5,
+  spook_penalty_max_sec: 4.0,
+  early_hook_bonus_ratio: 0.65,
+  signature_telegraph_sec: 0.85,
+  signature_cooldown_min_sec: 3.4,
+  signature_cooldown_max_sec: 5.2,
+  land_scoop_duration_sec: 2.5,
+  land_scoop_sweet_center: 0.5,
+  land_scoop_sweet_width: 0.24,
 };
 
 // ============================================================================
@@ -351,6 +397,10 @@ export interface FishingModifiers {
   fish_daze_min_sec?: number;
   /** Configured maximum Daze duration (sec) for the encounter Depth */
   fish_daze_max_sec?: number;
+  /** Optional combat archetype for signature move behavior */
+  fish_archetype?: FishArchetypeId;
+  /** Enable Second Wind escalation on rare/epic/legendary/apex fish */
+  enable_second_wind?: boolean;
 }
 
 export interface FishingBitePayload {
@@ -402,4 +452,10 @@ export interface FishingAudioHooks {
   onLineSnapOrEscape?: (reason: 'escaped' | 'line_snap') => void;
   onLandReady?: () => void;
   onCatchLanded?: (payload: FishingBitePayload) => void;
+  onNibble?: (info: { nibbleCount: number }) => void;
+  onJig?: () => void;
+  onFishSpooked?: (info: { penaltySec: number }) => void;
+  onSignatureTelegraph?: (info: { move: FishSignatureMoveType; archetype: FishArchetypeId }) => void;
+  onSignatureActive?: (info: { move: FishSignatureMoveType; archetype: FishArchetypeId }) => void;
+  onPerfectNet?: () => void;
 }

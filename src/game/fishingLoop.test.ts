@@ -103,15 +103,78 @@ test('full fishing loop: cast -> wait -> strike -> reel -> daze -> catch_landed'
   assert.ok(snap.dazeCycleCount >= 1);
 
   const holdOmega = DEFAULT_REELER_MAX_ANGULAR_SPEED_RAD * 0.65;
-  let caughtPayload: FishingBitePayload | undefined;
   for (let i = 0; i < 200 && snap.phase === 'DAZE_REELER'; i++) {
-    const res = ctrl.applyReelerAngle(snap.reelerPinAngleRad + holdOmega * 0.05, 0.05);
+    snap = ctrl.applyReelerAngle(snap.reelerPinAngleRad + holdOmega * 0.05, 0.05).snapshot;
+  }
+  assert.equal(snap.phase, 'LAND_READY');
+
+  const landRes = ctrl.pressActionButton();
+  assert.equal(landRes.snapshot.phase, 'IDLE_READY');
+  assert.equal(landRes.snapshot.lastEvent, 'catch_landed');
+  assert.ok(landRes.awardPayload, 'Expected awardPayload on catch_landed');
+});
+
+test('active wait: nibbles, jig cooldown/trim, and early-hook spook preserve cast', () => {
+  const ctrl = new FishingMinigameController({ rng: () => 0.5 });
+  const cast = ctrl.startCast({
+    bobberTx: 8,
+    bobberTy: 8,
+    effectiveDepth: 1,
+    facing: 1,
+    waitDurationSec: 6.0,
+    bitePayload: makeBite(1),
+    modifiers: makeModifiers(),
+  });
+  assert.equal(cast.snapshot.phase, 'WAITING');
+
+  // Jig trims wait time and enters cooldown
+  const jig = ctrl.triggerJig();
+  assert.ok(jig.snapshot.waitRemainingSec < 6.0);
+  assert.ok(jig.snapshot.jigCooldownSec > 0);
+  const blockedJig = ctrl.triggerJig();
+  assert.equal(blockedJig.snapshot.jigPulseSeq, jig.snapshot.jigPulseSeq);
+
+  // Early hook during WAITING spooks the fish and adds wait time without cancelling
+  const beforeSpook = ctrl.getSnapshot().waitRemainingSec;
+  const spook = ctrl.pressActionButton();
+  assert.equal(spook.snapshot.phase, 'WAITING');
+  assert.ok(spook.snapshot.waitRemainingSec > beforeSpook + 2.0);
+  assert.ok(spook.snapshot.spookedPulseSeq >= 1);
+});
+
+test('LAND_READY auto-completes catch on timeout so defeated fish is never lost', () => {
+  const ctrl = new FishingMinigameController({ rng: () => 0.5 });
+  let snap = ctrl.startCast({
+    bobberTx: 6,
+    bobberTy: 6,
+    effectiveDepth: 1,
+    facing: 1,
+    waitDurationSec: 0.05,
+    bitePayload: makeBite(1),
+    modifiers: makeModifiers({ fish_max_health: 10 }),
+  }).snapshot;
+  for (let i = 0; i < 10 && snap.phase === 'WAITING'; i++) snap = ctrl.step(0.05).snapshot;
+  snap = ctrl.pressActionButton().snapshot;
+  for (let i = 0; i < 120 && snap.phase === 'REELING'; i++) {
+    ctrl.setReticlePullTarget(snap.fishPos);
+    snap = ctrl.step(0.05).snapshot;
+  }
+  const holdOmega = DEFAULT_REELER_MAX_ANGULAR_SPEED_RAD * 0.65;
+  for (let i = 0; i < 80 && snap.phase === 'DAZE_REELER'; i++) {
+    snap = ctrl.applyReelerAngle(snap.reelerPinAngleRad + holdOmega * 0.05, 0.05).snapshot;
+  }
+  assert.equal(snap.phase, 'LAND_READY');
+
+  let caughtPayload: FishingBitePayload | undefined;
+  for (let i = 0; i < 80 && snap.phase === 'LAND_READY'; i++) {
+    const res = ctrl.step(0.05);
     snap = res.snapshot;
     if (res.awardPayload) caughtPayload = res.awardPayload;
   }
   assert.equal(snap.phase, 'IDLE_READY');
   assert.equal(snap.lastEvent, 'catch_landed');
-  assert.ok(caughtPayload, 'Expected awardPayload on catch_landed');
+  assert.equal(snap.landPerfectNet, false);
+  assert.ok(caughtPayload, 'Expected awardPayload on timeout auto-land');
 });
 
 test('daze recovery grants 1.0s grace buffer before line tension drains', () => {

@@ -16,11 +16,13 @@ import {
 } from "../fishingReelerMath.ts";
 import {
   FISHING_MINIGAME_CONFIG,
+  type FishArchetypeId,
   type FishingAudioHooks,
   type FishingBitePayload,
   type FishingFishRarity,
   type FishingMinigameConfig,
   type FishingModifiers,
+  type FishSignatureMoveType,
   type FishSizeTier,
   type RodInstanceStats,
 } from "./config.ts";
@@ -140,6 +142,30 @@ export interface FishingMinigameSnapshot {
   fishRunRemainingSec: number;
   /** Continuous off-target stress timer during Fish Run (telemetry) */
   fishRunStressSec: number;
+  // --- Active Wait / Nibble / Jig / Spook ---
+  nibbleActive: boolean;
+  nibblePulseSeq: number;
+  nibbleCount: number;
+  jigCooldownSec: number;
+  jigPulseSeq: number;
+  spookedMessageSec: number;
+  spookedPulseSeq: number;
+  hookBonusActive: boolean;
+  // --- Archetype Signature Moves & Second Wind ---
+  fishArchetype: FishArchetypeId;
+  signatureMove: FishSignatureMoveType | null;
+  signaturePhase: 'none' | 'telegraph' | 'active';
+  signatureRemainingSec: number;
+  signatureTotalSec: number;
+  decoyFishPos: number | null;
+  secondWindActive: boolean;
+  // --- Net-Scoop Landing Climax (LAND_READY) ---
+  landScoopPos: number;
+  landScoopSweetMin: number;
+  landScoopSweetMax: number;
+  landScoopRemainingSec: number;
+  landScoopTotalSec: number;
+  landPerfectNet: boolean;
   /** Pending or hooked bite payload */
   bitePayload: FishingBitePayload | null;
   /** Most recent terminal outcome message for UI feedback */
@@ -241,6 +267,37 @@ export class FishingMinigameController {
   private terminalResolvedThisEncounter = false;
   private lastEvent: FishingMinigameSnapshot['lastEvent'] = null;
   private frameListeners = new Set<(snap: FishingMinigameSnapshot) => void>();
+
+  // --- Active Wait / Nibble / Jig / Spook ---
+  private nibbleActive = false;
+  private nibbleRemainingSec = 0;
+  private nibblePulseSeq = 0;
+  private nibbleCount = 0;
+  private nibbleScheduleSec: number[] = [];
+  private jigCooldownSec = 0;
+  private jigPulseSeq = 0;
+  private spookedMessageSec = 0;
+  private spookedPulseSeq = 0;
+  private hookBonusActive = false;
+
+  // --- Archetype Signature Moves & Second Wind ---
+  private fishArchetype: FishArchetypeId = 'cruiser';
+  private signatureMove: FishSignatureMoveType | null = null;
+  private signaturePhase: 'none' | 'telegraph' | 'active' = 'none';
+  private signatureRemainingSec = 0;
+  private signatureTotalSec = 0;
+  private signatureCooldownSec = 3.2;
+  private signatureElapsedSec = 0;
+  private apexToggle = false;
+  private decoyFishPos: number | null = null;
+  private secondWindActive = false;
+
+  // --- Net-Scoop Landing Climax (LAND_READY) ---
+  private landScoopPos = 0.08;
+  private landScoopDir: -1 | 1 = 1;
+  private landScoopRemainingSec = 0;
+  private landScoopTotalSec = 2.5;
+  private landPerfectNet = false;
 
   constructor(opts?: {
     config?: FishingMinigameConfig;
@@ -464,6 +521,33 @@ export class FishingMinigameController {
       fishRunActive: this.fishRunActive,
       fishRunRemainingSec: this.fishRunRemainingSec,
       fishRunStressSec: this.fishRunStressSec,
+      nibbleActive: this.nibbleActive,
+      nibblePulseSeq: this.nibblePulseSeq,
+      nibbleCount: this.nibbleCount,
+      jigCooldownSec: this.jigCooldownSec,
+      jigPulseSeq: this.jigPulseSeq,
+      spookedMessageSec: this.spookedMessageSec,
+      spookedPulseSeq: this.spookedPulseSeq,
+      hookBonusActive: this.hookBonusActive,
+      fishArchetype: this.fishArchetype,
+      signatureMove: this.signatureMove,
+      signaturePhase: this.signaturePhase,
+      signatureRemainingSec: this.signatureRemainingSec,
+      signatureTotalSec: this.signatureTotalSec,
+      decoyFishPos: this.decoyFishPos,
+      secondWindActive: this.secondWindActive,
+      landScoopPos: this.landScoopPos,
+      landScoopSweetMin: Math.max(
+        0.08,
+        (this.config.land_scoop_sweet_center ?? 0.5) - (this.config.land_scoop_sweet_width ?? 0.24) * 0.5
+      ),
+      landScoopSweetMax: Math.min(
+        0.92,
+        (this.config.land_scoop_sweet_center ?? 0.5) + (this.config.land_scoop_sweet_width ?? 0.24) * 0.5
+      ),
+      landScoopRemainingSec: this.landScoopRemainingSec,
+      landScoopTotalSec: this.landScoopTotalSec,
+      landPerfectNet: this.landPerfectNet,
       bitePayload: this.bitePayload,
       lastEvent: this.lastEvent,
     };
@@ -520,6 +604,32 @@ export class FishingMinigameController {
         ? opts.waitDurationSec
         : rollBiteWaitSeconds(this.config, this.modifiers, this.effectiveDepth, this.rng);
 
+    this.nibbleActive = false;
+    this.nibbleRemainingSec = 0;
+    this.nibblePulseSeq = 0;
+    this.nibbleCount = 0;
+    this.nibbleScheduleSec = this.scheduleNibblesForWait(this.waitRemainingSec);
+    this.jigCooldownSec = 0;
+    this.jigPulseSeq = 0;
+    this.spookedMessageSec = 0;
+    this.spookedPulseSeq = 0;
+    this.hookBonusActive = false;
+    this.fishArchetype = this.modifiers.fish_archetype ?? 'cruiser';
+    this.signatureMove = null;
+    this.signaturePhase = 'none';
+    this.signatureRemainingSec = 0;
+    this.signatureTotalSec = 0;
+    this.signatureCooldownSec = 2.6;
+    this.signatureElapsedSec = 0;
+    this.apexToggle = false;
+    this.decoyFishPos = null;
+    this.secondWindActive = false;
+    this.landScoopPos = 0.08;
+    this.landScoopDir = 1;
+    this.landScoopRemainingSec = 0;
+    this.landScoopTotalSec = this.config.land_scoop_duration_sec ?? 2.5;
+    this.landPerfectNet = false;
+
     this.phase = 'WAITING';
     this.lastEvent = 'cast_started';
 
@@ -536,6 +646,49 @@ export class FishingMinigameController {
     const snap = this.getSnapshot();
     this.notifyFrameListeners(snap);
     return { snapshot: snap, consumeLure: shouldConsumeNow };
+  }
+
+  private scheduleNibblesForWait(waitSec: number): number[] {
+    if (waitSec < 1.2) return [];
+    const maxCount = waitSec >= 6.5 ? 3 : waitSec >= 3.2 ? 2 : 1;
+    const count = 1 + Math.floor(this.rng() * maxCount);
+    const points: number[] = [];
+    const safeMin = 0.85;
+    const safeMax = Math.max(safeMin, waitSec - 0.8);
+    if (safeMax <= safeMin) return [waitSec * 0.5];
+    for (let i = 0; i < count; i++) {
+      const frac = (i + 1) / (count + 1);
+      const jitter = (this.rng() - 0.5) * 0.14;
+      const t = safeMin + (safeMax - safeMin) * Math.max(0.1, Math.min(0.92, frac + jitter));
+      points.push(Number(t.toFixed(3)));
+    }
+    // Sort descending (matches waitRemainingSec counting down to 0)
+    points.sort((a, b) => b - a);
+    return points;
+  }
+
+  /**
+   * Optional Jig tap during WAITING: nudges the bobber, trims wait time, and puts Jig on cooldown.
+   */
+  public triggerJig(): FishingStepResult {
+    if (this.phase !== 'WAITING' || this.jigCooldownSec > 0) {
+      return { snapshot: this.getSnapshot(), consumeLure: false };
+    }
+    const trim = Math.max(0.2, this.config.jig_wait_reduction_sec ?? 1.15);
+    this.jigCooldownSec = Math.max(0.3, this.config.jig_cooldown_sec ?? 1.4);
+    this.jigPulseSeq += 1;
+    const prevWait = this.waitRemainingSec;
+    this.waitRemainingSec = Math.max(0.35, this.waitRemainingSec - trim);
+    const actualTrim = Math.max(0, prevWait - this.waitRemainingSec);
+    if (actualTrim > 0 && this.nibbleScheduleSec.length > 0) {
+      this.nibbleScheduleSec = this.nibbleScheduleSec
+        .map((t) => t - actualTrim)
+        .filter((t) => t > 0.35);
+    }
+    this.hooks.onJig?.();
+    const snap = this.getSnapshot();
+    this.notifyFrameListeners(snap);
+    return { snapshot: snap, consumeLure: false };
   }
 
   /**
@@ -766,7 +919,38 @@ export class FishingMinigameController {
 
     this.phase = 'REELING';
     const healthRatio = this.fishMaxHealth > 0 ? this.fishHealth / this.fishMaxHealth : 0;
+    this.signatureMove = null;
+    this.signaturePhase = 'none';
+    this.signatureRemainingSec = 0;
+    this.decoyFishPos = null;
+    if (
+      !this.secondWindActive &&
+      (this.modifiers.enable_second_wind || this.fishArchetype === 'apex') &&
+      healthRatio <= 0.38
+    ) {
+      this.secondWindActive = true;
+    }
+    this.signatureCooldownSec = this.secondWindActive ? 2.1 : 3.0;
     this.hooks.onDazeEnd?.({ cycle: this.dazeCycleCount, fishHealthRatio: healthRatio });
+  }
+
+  private enterLandReady(): FishingStepResult {
+    this.fishHealth = 0;
+    this.catchProgress = 1.0;
+    this.dazeRemainingSec = 0;
+    this.signatureMove = null;
+    this.signaturePhase = 'none';
+    this.decoyFishPos = null;
+    this.landScoopTotalSec = Math.max(1.2, this.config.land_scoop_duration_sec ?? 2.5);
+    this.landScoopRemainingSec = this.landScoopTotalSec;
+    this.landScoopPos = 0.08;
+    this.landScoopDir = 1;
+    this.landPerfectNet = false;
+    this.phase = 'LAND_READY';
+    this.hooks.onLandReady?.();
+    const snap = this.getSnapshot();
+    this.notifyFrameListeners(snap);
+    return { snapshot: snap, consumeLure: false };
   }
 
   private resolveTerminalCatch(): FishingStepResult {
@@ -813,6 +997,34 @@ export class FishingMinigameController {
    * - In REELING / DAZE_REELER: safely ignored! (Catch triggers automatically when Fish Health reaches 0 during Reeler.)
    */
   public pressActionButton(): FishingStepResult {
+    if (this.phase === 'WAITING') {
+      const minPen = Math.max(0.5, this.config.spook_penalty_min_sec ?? 2.5);
+      const maxPen = Math.max(minPen, this.config.spook_penalty_max_sec ?? 4.0);
+      const penaltySec = minPen + this.rng() * (maxPen - minPen);
+      this.waitRemainingSec += penaltySec;
+      this.nibbleActive = false;
+      this.nibbleRemainingSec = 0;
+      this.nibbleScheduleSec = this.scheduleNibblesForWait(this.waitRemainingSec);
+      this.spookedMessageSec = 1.6;
+      this.spookedPulseSeq += 1;
+      this.hooks.onFishSpooked?.({ penaltySec });
+      const snap = this.getSnapshot();
+      this.notifyFrameListeners(snap);
+      return { snapshot: snap, consumeLure: false };
+    }
+
+    if (this.phase === 'LAND_READY') {
+      const center = this.config.land_scoop_sweet_center ?? 0.5;
+      const halfW = (this.config.land_scoop_sweet_width ?? 0.24) * 0.5;
+      const isPerfect =
+        this.landScoopPos >= center - halfW && this.landScoopPos <= center + halfW;
+      this.landPerfectNet = isPerfect;
+      if (isPerfect) {
+        this.hooks.onPerfectNet?.();
+      }
+      return this.resolveTerminalCatch();
+    }
+
     if (this.phase === 'STRIKE_WINDOW' && this.bitePayload) {
       const payload = this.bitePayload;
 
@@ -1038,8 +1250,8 @@ export class FishingMinigameController {
 
     if (this.fishHealth <= 1e-7) {
       this.fishHealth = 0;
-      const catchRes = this.resolveTerminalCatch();
-      return { ...catchRes, reelerStep: stepOut };
+      const landRes = this.enterLandReady();
+      return { ...landRes, reelerStep: stepOut };
     }
 
     const snap = this.getSnapshot();
@@ -1060,10 +1272,35 @@ export class FishingMinigameController {
       return { snapshot: this.getSnapshot(), consumeLure: false };
     }
 
-    // PHASE 2: WAITING
+    // PHASE 2: WAITING (Active Wait: nibbles, jig cooldown, spook message)
     if (this.phase === 'WAITING') {
+      if (this.jigCooldownSec > 0) {
+        this.jigCooldownSec = Math.max(0, this.jigCooldownSec - dt);
+      }
+      if (this.spookedMessageSec > 0) {
+        this.spookedMessageSec = Math.max(0, this.spookedMessageSec - dt);
+      }
+      if (this.nibbleActive) {
+        this.nibbleRemainingSec = Math.max(0, this.nibbleRemainingSec - dt);
+        if (this.nibbleRemainingSec <= 0) {
+          this.nibbleActive = false;
+        }
+      }
       this.waitRemainingSec = Math.max(0, this.waitRemainingSec - dt);
+      if (
+        this.nibbleScheduleSec.length > 0 &&
+        this.waitRemainingSec <= this.nibbleScheduleSec[0] &&
+        this.waitRemainingSec > 0.2
+      ) {
+        this.nibbleScheduleSec.shift();
+        this.nibbleActive = true;
+        this.nibbleRemainingSec = Math.max(0.25, this.config.nibble_duration_sec ?? 0.65);
+        this.nibblePulseSeq += 1;
+        this.nibbleCount += 1;
+        this.hooks.onNibble?.({ nibbleCount: this.nibbleCount });
+      }
       if (this.waitRemainingSec <= 0) {
+        this.nibbleActive = false;
         const resolved = waitResolveBite ? waitResolveBite() : this.bitePayload;
         if (resolved) {
           return this.triggerBite(resolved);
@@ -1090,6 +1327,27 @@ export class FishingMinigameController {
       return { snapshot: snap, consumeLure: false };
     }
 
+    // PHASE 6: LAND_READY — forgiving timed Net-Scoop climax (never loses a defeated fish)
+    if (this.phase === 'LAND_READY') {
+      const scoopSpeed = 0.95;
+      this.landScoopPos += this.landScoopDir * scoopSpeed * dt;
+      if (this.landScoopPos >= 0.96) {
+        this.landScoopPos = 0.96;
+        this.landScoopDir = -1;
+      } else if (this.landScoopPos <= 0.04) {
+        this.landScoopPos = 0.04;
+        this.landScoopDir = 1;
+      }
+      this.landScoopRemainingSec = Math.max(0, this.landScoopRemainingSec - dt);
+      if (this.landScoopRemainingSec <= 0) {
+        this.landPerfectNet = false;
+        return this.resolveTerminalCatch();
+      }
+      const snap = this.getSnapshot();
+      this.notifyFrameListeners(snap);
+      return { snapshot: snap, consumeLure: false };
+    }
+
     // STATE B: DAZE / REELER — fish stays completely stationary, Stamina & Line Tension pause, hidden Daze timer ticks on realDt
     if (this.phase === 'DAZE_REELER') {
       this.fishVel = 0;
@@ -1102,7 +1360,7 @@ export class FishingMinigameController {
       this.dazeRemainingSec = Math.max(0, this.dazeRemainingSec - dt);
       if (this.dazeRemainingSec <= 0) {
         if (this.fishHealth <= 0) {
-          return this.resolveTerminalCatch();
+          return this.enterLandReady();
         }
         this.exitDazeBackToActiveTracking();
       }
@@ -1118,6 +1376,7 @@ export class FishingMinigameController {
         Math.min(1.0, Number(this.config.slow_motion_time_scale ?? 0.62) || 0.62)
       );
       const simDt = dt * slowScale;
+      this.stepSignatureMove(simDt);
 
       const depthStep = Math.max(0, Math.min(5, (this.effectiveDepth || 1) - 1));
       const unpredict = Math.max(0.4, Math.min(3.0, this.modifiers.fish_movement_unpredictability ?? 1.0));
@@ -1486,6 +1745,98 @@ export class FishingMinigameController {
     this.notifyFrameListeners(this.getSnapshot());
   }
 
+  private resolveMoveForArchetype(): FishSignatureMoveType {
+    switch (this.fishArchetype) {
+      case 'sprinter':
+        return 'jet_dash';
+      case 'tank':
+        return 'deep_dive';
+      case 'trickster':
+        return 'mirage_feint';
+      case 'apex':
+        this.apexToggle = !this.apexToggle;
+        return this.apexToggle ? 'jet_dash' : 'deep_dive';
+      case 'cruiser':
+      default:
+        return 'current_surge';
+    }
+  }
+
+  private stepSignatureMove(simDt: number): void {
+    const minCd = Math.max(1.5, this.config.signature_cooldown_min_sec ?? 3.4);
+    const maxCd = Math.max(minCd, this.config.signature_cooldown_max_sec ?? 5.2);
+    const telegraphSec = Math.max(0.4, this.config.signature_telegraph_sec ?? 0.85);
+
+    if (this.signaturePhase === 'none') {
+      this.decoyFishPos = null;
+      this.signatureCooldownSec -= simDt;
+      if (this.signatureCooldownSec <= 0) {
+        const move = this.resolveMoveForArchetype();
+        this.signatureMove = move;
+        this.signaturePhase = 'telegraph';
+        this.signatureTotalSec = telegraphSec;
+        this.signatureRemainingSec = telegraphSec;
+        this.signatureElapsedSec = 0;
+        this.hooks.onSignatureTelegraph?.({ move, archetype: this.fishArchetype });
+      }
+      return;
+    }
+
+    this.signatureRemainingSec -= simDt;
+    this.signatureElapsedSec += simDt;
+
+    if (this.signaturePhase === 'telegraph') {
+      if (this.signatureRemainingSec <= 0) {
+        this.signaturePhase = 'active';
+        this.signatureElapsedSec = 0;
+        const activeDur =
+          this.signatureMove === 'jet_dash'
+            ? 1.25
+            : this.signatureMove === 'mirage_feint'
+              ? 1.4
+              : this.signatureMove === 'deep_dive'
+                ? 1.8
+                : 1.65;
+        this.signatureTotalSec = activeDur;
+        this.signatureRemainingSec = activeDur;
+        if (this.signatureMove === 'jet_dash') {
+          this.fishTargetPos = this.fishPos < 0.5 ? 0.88 : 0.12;
+          this.fishBehaviorMode = 'dash';
+          this.fishRunActive = true;
+          this.fishRunRemainingSec = Math.max(this.fishRunRemainingSec, 0.9);
+        } else if (this.signatureMove === 'mirage_feint') {
+          this.decoyFishPos = Math.max(0.08, Math.min(0.92, 1.0 - this.fishPos));
+        }
+        if (this.signatureMove) {
+          this.hooks.onSignatureActive?.({ move: this.signatureMove, archetype: this.fishArchetype });
+        }
+      }
+      return;
+    }
+
+    // Active phase effects (gentle, readable, uses existing Left/Right/Slider controls)
+    if (this.signatureMove === 'current_surge') {
+      const drift = Math.sin(this.signatureElapsedSec * 3.8) * 0.08 * simDt;
+      this.fishPos = Math.max(0.06, Math.min(0.94, this.fishPos + drift));
+      this.reticlePos = Math.max(0.08, Math.min(0.92, this.reticlePos + drift * 0.85));
+    } else if (this.signatureMove === 'deep_dive') {
+      // Heavier steering feel during Tank Deep Dive
+      this.reticleVel *= Math.max(0, 1 - 1.85 * simDt);
+    } else if (this.signatureMove === 'mirage_feint') {
+      this.decoyFishPos = Math.max(0.08, Math.min(0.92, 1.0 - this.fishPos));
+    }
+
+    if (this.signatureRemainingSec <= 0) {
+      this.signaturePhase = 'none';
+      this.signatureMove = null;
+      this.signatureRemainingSec = 0;
+      this.signatureTotalSec = 0;
+      this.decoyFishPos = null;
+      const cdBase = minCd + this.rng() * (maxCd - minCd);
+      this.signatureCooldownSec = this.secondWindActive ? cdBase * 0.78 : cdBase;
+    }
+  }
+
   private resetToIdle(event: FishingMinigameSnapshot['lastEvent']): void {
     this.phase = 'IDLE_READY';
     this.waitRemainingSec = 0;
@@ -1511,6 +1862,21 @@ export class FishingMinigameController {
     this.reelerCumulativeCcwRad = 0;
     this.reelerDragState = createReelerDragState(0);
     this.reelerSpeedLimitPulseSeq = 0;
+    this.nibbleActive = false;
+    this.nibbleRemainingSec = 0;
+    this.nibbleScheduleSec = [];
+    this.jigCooldownSec = 0;
+    this.spookedMessageSec = 0;
+    this.hookBonusActive = false;
+    this.signatureMove = null;
+    this.signaturePhase = 'none';
+    this.signatureRemainingSec = 0;
+    this.signatureTotalSec = 0;
+    this.decoyFishPos = null;
+    this.secondWindActive = false;
+    this.landScoopPos = 0.08;
+    this.landScoopDir = 1;
+    this.landScoopRemainingSec = 0;
     this.catchProgress = 0;
     this.bitePayload = null;
     this.lureConsumedThisCast = false;

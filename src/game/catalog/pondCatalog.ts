@@ -1050,9 +1050,12 @@ export function computePondCombatStats(opts: {
     Math.max(0.3, (0.62 + fish.difficulty * 0.72) * arch.runProbMult).toFixed(3)
   );
   const dazeMult = arch.dazeMult * (bait?.dazeDurationMult ?? 1);
-  const dazeMinSec = Number((4.2 * dazeMult).toFixed(2));
-  const dazeMaxSec = Number((6.8 * dazeMult).toFixed(2));
-  const waitBase = (1.6 + 1.0) * (bait?.biteWaitMult ?? 1);
+  const dazeMinSec = Number((4.0 * dazeMult).toFixed(2));
+  const dazeMaxSec = Number((6.4 * dazeMult).toFixed(2));
+  // Scale active wait window by fish difficulty & size tier:
+  // ~5.0–7.5s for common/small fish, ~7.5–11.0s for rare/epic/huge fish (still scaled by bait & hotspot)
+  const difficultyNorm = Math.max(0, Math.min(1, (fish.difficulty - 0.5) / 2.0));
+  const waitBase = (5.0 + difficultyNorm * 4.2 + wRatio * 1.8) * (bait?.biteWaitMult ?? 1);
   const waitDurationSec = Number((opts.inHotspot ? waitBase * HOTSPOT_BITE_WAIT_MULT : waitBase).toFixed(2));
 
   return {

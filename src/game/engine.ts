@@ -1296,11 +1296,54 @@ export class BlockgroveEngine {
 
   public removeFishingCast(playerId: string) {
     this.activeCasts.delete(playerId);
+    this.fishingCastFx.delete(playerId);
     if (playerId === this.localPlayerId) {
       this.localFishingPhase = 'IDLE_READY';
       this.localFishingFishRun = false;
       this.localMacroEncounterActive = false;
     }
+  }
+
+  private fishingCastFx = new Map<
+    string,
+    { nibbleUntilMs: number; jigUntilMs: number; spookUntilMs: number; tensionRatio: number; secondWind: boolean }
+  >();
+
+  private getOrCreateCastFx(playerId: string) {
+    let fx = this.fishingCastFx.get(playerId);
+    if (!fx) {
+      fx = { nibbleUntilMs: 0, jigUntilMs: 0, spookUntilMs: 0, tensionRatio: 1, secondWind: false };
+      this.fishingCastFx.set(playerId, fx);
+    }
+    return fx;
+  }
+
+  public triggerFishingNibble(playerId: string) {
+    const fx = this.getOrCreateCastFx(playerId);
+    fx.nibbleUntilMs = performance.now() + 650;
+  }
+
+  public triggerFishingJig(playerId: string) {
+    const fx = this.getOrCreateCastFx(playerId);
+    fx.jigUntilMs = performance.now() + 480;
+  }
+
+  public triggerFishingSpook(playerId: string) {
+    const fx = this.getOrCreateCastFx(playerId);
+    fx.spookUntilMs = performance.now() + 720;
+  }
+
+  public setLocalFishingFxTelemetry(tensionRatio: number, secondWind: boolean) {
+    const fx = this.getOrCreateCastFx(this.localPlayerId);
+    fx.tensionRatio = Math.max(0, Math.min(1, tensionRatio));
+    fx.secondWind = secondWind;
+  }
+
+  public triggerFishingVisualPulse(kind: 'bite' | 'daze' | 'second_wind' | 'perfect_net') {
+    if (this.visualSettings?.reducedMotion) return;
+    const nudge =
+      kind === 'perfect_net' ? 0.14 : kind === 'second_wind' ? 0.11 : kind === 'bite' ? 0.09 : 0.07;
+    this.fishingMacroZoomMultiplier = Math.min(2.6, this.fishingMacroZoomMultiplier + nudge);
   }
 
   /**
@@ -5789,60 +5832,112 @@ export class BlockgroveEngine {
           headY = rp.renderY - 16 - cy;
         }
 
-        const bobX = cast.bobberTx * TILE_SIZE + TILE_SIZE * 0.5 - cx;
-        const splashWave = isStrike || isReeling ? Math.sin(nowMs * 0.042) * 4.5 : Math.sin(nowMs * 0.007) * 2;
-        const bobY = cast.bobberTy * TILE_SIZE + TILE_SIZE * 0.44 + splashWave - cy;
+        const castFx = this.fishingCastFx.get(cast.playerId);
+        const isNibblingFx = Boolean(castFx && nowMs < castFx.nibbleUntilMs);
+        const isJiggingFx = Boolean(castFx && nowMs < castFx.jigUntilMs);
+        const isSpookingFx = Boolean(castFx && nowMs < castFx.spookUntilMs);
+        const fxTensionRatio = castFx?.tensionRatio ?? 1;
+        const fxSecondWind = Boolean(castFx?.secondWind);
+        const reducedMotionFx = Boolean(this.visualSettings?.reducedMotion);
 
-        // Animated water surface ripple rings around bobber
+        const nibbleOffset = isNibblingFx
+          ? Math.sin(((castFx!.nibbleUntilMs - nowMs) / 650) * Math.PI * 3) * 4.5 + 3.5
+          : 0;
+        const jigOffset = isJiggingFx
+          ? -Math.sin(((castFx!.jigUntilMs - nowMs) / 480) * Math.PI) * 8.5
+          : 0;
+        const spookOffsetX =
+          isSpookingFx && !reducedMotionFx
+            ? Math.sin(nowMs * 0.055) * 5.5
+            : 0;
+
+        const bobX = cast.bobberTx * TILE_SIZE + TILE_SIZE * 0.5 + spookOffsetX - cx;
+        const splashWave =
+          isStrike || isReeling
+            ? Math.sin(nowMs * 0.042) * (reducedMotionFx ? 2.0 : 4.5)
+            : Math.sin(nowMs * 0.007) * 2;
+        const bobY = cast.bobberTy * TILE_SIZE + TILE_SIZE * 0.44 + splashWave + nibbleOffset + jigOffset - cy;
+
+        // Animated water surface ripple rings around bobber (Bobber & Ripples only)
         ctx.save();
         const macroBoost = Math.max(
           0,
           Math.min(1, (this.fishingMacroZoomMultiplier - 1.0) / 1.4)
         );
         if (isLocal && macroBoost > 0.05) {
-          ctx.fillStyle = `rgba(56, 189, 248, ${(0.18 * macroBoost).toFixed(3)})`;
+          ctx.fillStyle = fxSecondWind
+            ? `rgba(251, 191, 36, ${(0.2 * macroBoost).toFixed(3)})`
+            : `rgba(56, 189, 248, ${(0.18 * macroBoost).toFixed(3)})`;
           ctx.beginPath();
           ctx.ellipse(bobX, bobY + 4, 22, 8, 0, 0, Math.PI * 2);
           ctx.fill();
         }
-        const ripplePeriod = isStrike || isReeling ? 520 : 1400;
+        const ripplePeriod = isStrike || isReeling ? 520 : isNibblingFx || isJiggingFx ? 680 : 1400;
         const rippleT = (nowMs % ripplePeriod) / ripplePeriod;
-        ctx.strokeStyle = isFishRun
-          ? `rgba(251, 191, 36, ${Math.max(0, 0.85 - rippleT * 0.85)})`
-          : `rgba(186, 230, 253, ${Math.max(0, 0.65 - rippleT * 0.65)})`;
-        ctx.lineWidth = isStrike || isReeling ? 1.8 : 1.1;
+        ctx.strokeStyle = isSpookingFx
+          ? `rgba(248, 113, 113, ${Math.max(0, 0.85 - rippleT * 0.85)})`
+          : isFishRun || fxSecondWind
+            ? `rgba(251, 191, 36, ${Math.max(0, 0.85 - rippleT * 0.85)})`
+            : isNibblingFx
+              ? `rgba(103, 232, 249, ${Math.max(0, 0.88 - rippleT * 0.88)})`
+              : `rgba(186, 230, 253, ${Math.max(0, 0.65 - rippleT * 0.65)})`;
+        ctx.lineWidth = isStrike || isReeling || isNibblingFx ? 1.8 : 1.1;
         ctx.beginPath();
-        ctx.ellipse(bobX, bobY + 4, 6 + rippleT * (isStrike || isReeling ? 18 : 10), 2.5 + rippleT * 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(
+          bobX,
+          bobY + 4,
+          6 + rippleT * (isStrike || isReeling || isSpookingFx ? 20 : isNibblingFx || isJiggingFx ? 16 : 10),
+          2.5 + rippleT * (isNibblingFx || isJiggingFx ? 5.5 : 4),
+          0,
+          0,
+          Math.PI * 2
+        );
         ctx.stroke();
-        if (isLocal && macroBoost > 0.08) {
+        if ((isLocal && macroBoost > 0.08) || isNibblingFx || isJiggingFx) {
           const rippleT2 = ((nowMs + ripplePeriod * 0.5) % ripplePeriod) / ripplePeriod;
-          ctx.strokeStyle = isDazed
-            ? `rgba(253, 224, 71, ${Math.max(0, (0.68 - rippleT2 * 0.68) * macroBoost)})`
-            : `rgba(125, 211, 252, ${Math.max(0, (0.62 - rippleT2 * 0.62) * macroBoost)})`;
+          ctx.strokeStyle = isDazed || fxSecondWind
+            ? `rgba(253, 224, 71, ${Math.max(0, (0.68 - rippleT2 * 0.68) * Math.max(0.65, macroBoost))})`
+            : `rgba(125, 211, 252, ${Math.max(0, (0.62 - rippleT2 * 0.62) * Math.max(0.65, macroBoost))})`;
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.ellipse(bobX, bobY + 4, 9 + rippleT2 * 26, 3.2 + rippleT2 * 6.5, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          drawMacroBobberEncounterFx(ctx, {
-            bobX,
-            bobY,
-            rodX,
-            nowMs,
-            macroBoost,
-            isReeling,
-            isDazed,
-            isFishRun,
-          });
+          if (isLocal && macroBoost > 0.08) {
+            drawMacroBobberEncounterFx(ctx, {
+              bobX,
+              bobY,
+              rodX,
+              nowMs,
+              macroBoost,
+              isReeling,
+              isDazed,
+              isFishRun,
+            });
+          }
         }
 
-        // Fishing line curve (slack when waiting, taut during reeling, amber pulse on Fish Run)
-        ctx.strokeStyle = isFishRun ? '#fbbf24' : isReeling ? '#6ee7b7' : '#e2e8f0';
-        ctx.lineWidth = isFishRun ? 2.2 : isReeling ? 1.8 : 1.2;
+        // Dynamic tension-reactive fishing line curve
+        const lineStrained = isReeling && fxTensionRatio < 0.35;
+        ctx.strokeStyle = lineStrained
+          ? '#fb7185'
+          : isFishRun || fxSecondWind
+            ? '#fbbf24'
+            : isReeling
+              ? '#6ee7b7'
+              : isNibblingFx
+                ? '#67e8f9'
+                : '#e2e8f0';
+        ctx.lineWidth = lineStrained ? 2.4 : isFishRun || fxSecondWind ? 2.2 : isReeling ? 1.8 : 1.2;
+        const lineVib =
+          isReeling && !reducedMotionFx && (lineStrained || isFishRun)
+            ? Math.sin(nowMs * 0.12) * (lineStrained ? 3.2 : 1.6)
+            : 0;
         ctx.beginPath();
         ctx.moveTo(rodX, rodY);
-        const midX = (rodX + bobX) * 0.5;
-        const midY = (rodY + bobY) * 0.5 + (isReeling ? 2 : 9);
+        const midX = (rodX + bobX) * 0.5 + lineVib;
+        const sag = isReeling ? 1 + fxTensionRatio * 3.5 : isJiggingFx ? 3 : 9;
+        const midY = (rodY + bobY) * 0.5 + sag;
         ctx.quadraticCurveTo(midX, midY, bobX, bobY);
         ctx.stroke();
 
