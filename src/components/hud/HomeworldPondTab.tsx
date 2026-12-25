@@ -52,7 +52,7 @@ export const HomeworldPondTab: React.FC<HomeworldPondTabProps> = ({
             <div>
               <div className="text-sm font-bold text-white">Starter Pond Kit Ready</div>
               <div className="text-xs text-sky-200/80">
-                Free claim: Bamboo Rod, Watering Can, 6× Pond Water, Bio-Infuser &amp; Tackle Box.
+                Free claim: Bamboo Rod, Watering Can, 6× Pond Water, Aquamint Press &amp; Tackle Box.
               </div>
             </div>
           </div>

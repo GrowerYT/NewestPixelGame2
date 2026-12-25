@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import cosmicRealmBgUrl from '../assets/images/pixel_glass_cosmic_realm_1798151550634.jpg';
 
 // New high-fidelity pixel-art background design generated for PixaByte Realms
-const COSMIC_REALM_BG_URL = '/src/assets/images/pixel_glass_cosmic_realm_1798151550634.jpg';
+const COSMIC_REALM_BG_URL = cosmicRealmBgUrl;
 
 interface StarMote {
   x: number;

@@ -8,11 +8,8 @@ import { useViewportOrientation } from '../game/orientation.ts';
 import type { EquippedWearables } from '../game/pixelArt.ts';
 import type { VisualSettings } from '../game/postfx/qualityConfig.ts';
 import { xpForNextLevel } from '../game/rules.ts';
-import { APP_NAME, APP_VERSION } from '../game/version.ts';
+import { APP_NAME } from '../game/version.ts';
 import type { WorldState } from '../game/worldGen.ts';
-import { AnimatedCurrencyValue } from './AnimatedCurrencyValue.tsx';
-import { DigiBitsIcon } from './DigiBitsIcon.tsx';
-import { PixobyteIcon } from './PixobyteIcon.tsx';
 import { PlayExploreBackdrop } from './PlayExploreBackdrop.tsx';
 import {
   countReadyAchievements,
@@ -26,9 +23,9 @@ import {
   type VendorActionPayload,
 } from './hub/HubMarketplacePage.tsx';
 import { HubProfilePage } from './hub/HubProfilePage.tsx';
+import { computePixelWordLayout } from './hub/hubProfileBanners.tsx';
 import { HubWorldsPage } from './hub/HubWorldsPage.tsx';
 import { useHubViewportBudgets } from './hub/useHubViewport.ts';
-import { AlteriaCrestEmblem } from './ui/PixelUiTextures.tsx';
 
 export interface ModeSelectionProps {
   playerName: string;
@@ -94,6 +91,212 @@ const DEFAULT_HUB_STATS: Record<PlayerStatKey, number> = {
   itemsSmelted: 0,
   exchangeTrades: 0,
 };
+
+interface TitleWordLayerProps {
+  text: string;
+  viewWidth: number;
+  originY: number;
+  scale: number;
+  letterGap: number;
+  faceColors: readonly [string, string, string, string, string, string, string];
+  extrudeTop: string;
+  extrudeBot: string;
+  outline: string;
+  specular: string;
+}
+
+const PixelTitleWordLayer: React.FC<TitleWordLayerProps> = React.memo(
+  ({
+    text,
+    viewWidth,
+    originY,
+    scale,
+    letterGap,
+    faceColors,
+    extrudeTop,
+    extrudeBot,
+    outline,
+    specular,
+  }) => {
+    const layout = useMemo(
+      () => computePixelWordLayout(text, scale, letterGap),
+      [text, scale, letterGap]
+    );
+    const startX = Math.floor((viewWidth - layout.width) / 2);
+
+    return (
+      <g>
+        {/* Stepped dark cosmic silhouette outline + deep drop shadow */}
+        {layout.cells.map((cell, idx) => (
+          <g key={`o-${idx}`}>
+            <rect
+              x={startX + cell.x - 2}
+              y={originY + cell.y - 2}
+              width={scale + 4}
+              height={scale + 8}
+              fill={outline}
+            />
+          </g>
+        ))}
+
+        {/* Deep lower extrusion bevel */}
+        {layout.cells.map((cell, idx) => (
+          <rect
+            key={`eb-${idx}`}
+            x={startX + cell.x}
+            y={originY + cell.y + 4}
+            width={scale}
+            height={scale}
+            fill={extrudeBot}
+          />
+        ))}
+
+        {/* Mid extrusion bevel */}
+        {layout.cells.map((cell, idx) => (
+          <rect
+            key={`et-${idx}`}
+            x={startX + cell.x}
+            y={originY + cell.y + 2}
+            width={scale}
+            height={scale}
+            fill={extrudeTop}
+          />
+        ))}
+
+        {/* Multi-row beveled metallic/crystalline pixel letter faces */}
+        {layout.cells.map((cell, idx) => (
+          <rect
+            key={`f-${idx}`}
+            x={startX + cell.x}
+            y={originY + cell.y}
+            width={scale}
+            height={scale}
+            fill={faceColors[Math.min(6, Math.max(0, cell.row))]}
+          />
+        ))}
+
+        {/* Top-edge specular pixel glint on row 0 */}
+        {layout.cells
+          .filter((cell) => cell.row === 0)
+          .map((cell, idx) => (
+            <rect
+              key={`sp-${idx}`}
+              x={startX + cell.x}
+              y={originY + cell.y}
+              width={scale}
+              height={1}
+              fill={specular}
+            />
+          ))}
+      </g>
+    );
+  }
+);
+PixelTitleWordLayer.displayName = 'PixelTitleWordLayer';
+
+const PIXABYTE_FACE: readonly [string, string, string, string, string, string, string] = [
+  '#f0fdff',
+  '#a5f3fc',
+  '#67e8f9',
+  '#38bdf8',
+  '#0ea5e9',
+  '#0284c7',
+  '#0369a1',
+];
+
+const REALMS_FACE: readonly [string, string, string, string, string, string, string] = [
+  '#fef9c3',
+  '#fde047',
+  '#facc15',
+  '#f59e0b',
+  '#d97706',
+  '#b45309',
+  '#92400e',
+];
+
+/**
+ * Enlarged, centered bespoke 2.5D pixel-art typographic title for the Overview screen.
+ * Pure custom letterform artwork with zero icon/crest, transparent over the cosmic sky.
+ */
+const OverviewGameTitleArt: React.FC<{ compactLandscape: boolean }> = React.memo(
+  ({ compactLandscape }) => {
+    const viewW = 240;
+    const viewH = 68;
+
+    return (
+      <div
+        data-testid="overview-game-title-art"
+        className={`relative mx-auto flex flex-col items-center justify-center select-none pointer-events-none ${
+          compactLandscape ? 'w-[250px] sm:w-[300px]' : 'w-[300px] sm:w-[440px] md:w-[500px]'
+        }`}
+      >
+        <h1 className="sr-only">{APP_NAME}</h1>
+        <svg
+          viewBox={`0 0 ${viewW} ${viewH}`}
+          shapeRendering="crispEdges"
+          aria-hidden="true"
+          className="w-full h-auto overflow-visible drop-shadow-[0_6px_18px_rgba(3,9,24,0.92)]"
+        >
+          {/* Subtle cosmic star-glints flanking the typography (pure sky shimmer, no icon) */}
+          <g opacity="0.92">
+            {/* Upper-left cyan pixel star */}
+            <rect x="14" y="13" width="2" height="6" fill="#67e8f9" />
+            <rect x="12" y="15" width="6" height="2" fill="#67e8f9" />
+            <rect x="14" y="15" width="2" height="2" fill="#ffffff" />
+            {/* Upper-right gold pixel star */}
+            <rect x="224" y="10" width="2" height="6" fill="#fde047" />
+            <rect x="222" y="12" width="6" height="2" fill="#fde047" />
+            <rect x="224" y="12" width="2" height="2" fill="#ffffff" />
+            {/* Lower accents */}
+            <rect x="34" y="51" width="2" height="2" fill="#38bdf8" />
+            <rect x="204" y="51" width="2" height="2" fill="#facc15" />
+            <rect x="40" y="45" width="1" height="1" fill="#e0f2fe" />
+            <rect x="199" y="44" width="1" height="1" fill="#fef08a" />
+          </g>
+
+          {/* Line 1: PIXABYTE (Crystalline Cyan-Ice 2.5D Pixel Lettering) */}
+          <PixelTitleWordLayer
+            text="PIXABYTE"
+            viewWidth={viewW}
+            originY={6}
+            scale={4}
+            letterGap={4}
+            faceColors={PIXABYTE_FACE}
+            extrudeTop="#0c4a6e"
+            extrudeBot="#082f49"
+            outline="#020612"
+            specular="#ffffff"
+          />
+
+          {/* Thin ornamental stepped pixel divider rule */}
+          <g>
+            <rect x="44" y="38" width="152" height="3" fill="#020612" />
+            <rect x="46" y="39" width="44" height="1" fill="#0284c7" />
+            <rect x="90" y="39" width="60" height="1" fill="#67e8f9" />
+            <rect x="150" y="39" width="44" height="1" fill="#0284c7" />
+            <rect x="116" y="38" width="8" height="3" fill="#020612" />
+            <rect x="117" y="39" width="6" height="1" fill="#fde047" />
+          </g>
+
+          {/* Line 2: REALMS (Sunforged Gold 2.5D Pixel Lettering) */}
+          <PixelTitleWordLayer
+            text="REALMS"
+            viewWidth={viewW}
+            originY={44}
+            scale={3}
+            letterGap={5}
+            faceColors={REALMS_FACE}
+            extrudeTop="#78350f"
+            extrudeBot="#451a03"
+            outline="#020612"
+            specular="#ffffff"
+          />
+        </svg>
+      </div>
+    );
+  }
+);
+OverviewGameTitleArt.displayName = 'OverviewGameTitleArt';
 
 export const ModeSelection: React.FC<ModeSelectionProps> = ({
   playerName,
@@ -178,14 +381,13 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
         </div>
       )}
 
-      {/* Default Open Landing Surface: Overview Page (Borderless Default Top Bar, Game Name Title Only, No Currencies, No Dev Tools, No Bottom/Left Nav) */}
-      <header className="relative z-10 shrink-0 h-13 px-3 sm:px-5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <AlteriaCrestEmblem sizeClass="w-6 h-6" accent="cyan" />
-          <h1 className="font-pixel text-xs sm:text-sm md:text-base text-[#f0f9ff] tracking-wide truncate ui-text-shadow">
-            {APP_NAME}
-          </h1>
-        </div>
+      {/* Centered Enlarged Custom Pixel-Art Game Title (No Icon) */}
+      <header
+        className={`relative z-10 shrink-0 flex items-center justify-center px-4 ${
+          budgets.tightLandscape ? 'pt-2 pb-0.5' : 'pt-5 pb-1 sm:pt-8 sm:pb-2'
+        }`}
+      >
+        <OverviewGameTitleArt compactLandscape={budgets.tightLandscape} />
       </header>
 
       <main className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">

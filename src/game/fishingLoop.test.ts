@@ -212,8 +212,18 @@ test('Personal Rod XP, Mk upgrades, and held Pond Rod specs work end to end', ()
   assert.equal(isRodUpgradeReady(3, 1), true);
   assert.equal(isRodUpgradeReady(10, 5), false);
 
+  const mk2 = getRodMkUpgradeRecipe(POND_ITEM_IDS.POND_ROD_BAMBOO, 2);
+  assert.equal(mk2.aquabits, 25);
+  assert.equal(mk2.aquaBytes, 0);
+
+  const mk4 = getRodMkUpgradeRecipe(POND_ITEM_IDS.POND_ROD_BAMBOO, 4);
+  assert.equal(mk4.aquabits, 25);
+  assert.equal(mk4.aquaBytes, 1);
+
   const mk5 = getRodMkUpgradeRecipe(POND_ITEM_IDS.POND_ROD_BAMBOO, 5);
   assert.equal(mk5.requiredRodLevel, 10);
+  assert.equal(mk5.aquabits, 0);
+  assert.equal(mk5.aquaBytes, 3);
   assert.equal(mk5.signatureFishItemId, POND_ITEM_IDS.FISH_DEWDROP_DACE);
 
   const fish = POND_FISH_SPECS[0];

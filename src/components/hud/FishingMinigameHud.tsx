@@ -1357,7 +1357,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                   data-testid="fishing-catch-bonus-catalyst"
                   className="w-full rounded-[8px] border border-fuchsia-400/45 bg-fuchsia-500/18 px-2.5 py-1 text-center text-[10px] font-bold text-fuchsia-200"
                 >
-                  +1 Bonus Bio-Crystal!
+                  Bonus Aquabits!
                 </div>
               )}
 

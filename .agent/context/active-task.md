@@ -5,6 +5,6 @@
 ---
 
 - **Status:** `IDLE` *(Completed `MEM{ sync` on 2026-12-25)*
-- **Last Completed Objective:** Synchronized all `/.agent/memory/`, `/.agent/memory/specs/`, and `/.agent/contracts/` files with the verified live codebase (Pond & Classic Fishing Core `1300..1327`, Hybrid HD-2D Lighting/Depth Shadows/WebGL2 Post-FX, 10-Stage Material-Aware Cracks & 90ms Hit-Flash, Dark-Glass Pixel HUD + 16-bit Icons, Continuous Crops, and `PLAYER_MODEL_SCALE = 1.18`).
-- **Pending User Action:** Optional follow-ups tracked in `open-items.md` (`[O-003]` Bootloader prompt, `[O-004]` orphaned `FishingMiniGameOverlay.tsx`, `[O-005]` wiring newer `*.test.ts` suites into `package.json`).
+- **Last Completed Objective:** Synchronized `/.agent/memory/` with the reorganized domain-layered codebase (11 `src/game/` subfolders + 83 barrels, `src/game/offline/server/*`, `src/styles/*`, UI splits, 205/205 wired tests, Pond `1300..1329` / Aquamint Press, 3 bespoke Marketplace storefronts, and fixed asset URLs).
+- **Pending User Action:** Optional follow-ups tracked in `open-items.md` (`[O-002]` legacy docs note, `[O-003]` Bootloader prompt).
 - **Open Blockers:** None.

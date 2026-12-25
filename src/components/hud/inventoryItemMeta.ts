@@ -341,11 +341,11 @@ export function resolveInventoryItemMeta(
       roleLabel = `${tierSpec.name} · ${arch.label}`;
       shortSubtitle = `${pondFish.baseHealth} Base HP (${minHp}–${maxHp}) · ${pondFish.minWeightGrams}–${pondFish.maxWeightGrams}g`;
       usageBadges.push({ label: arch.label, tone: arch.tone === 'gold' ? 'amber' : arch.tone });
-      usageBadges.push({ label: `${pondFish.catalystYield}× Bio-Crystal`, tone: 'teal' });
+      usageBadges.push({ label: `${pondFish.catalystYield}× Aquabits`, tone: 'teal' });
       usageBadges.push({ label: `+${pondFish.anglerXp} XP`, tone: 'emerald' });
       connectedLoop = {
         heading: 'Species Stats',
-        steps: [`${pondFish.baseHealth} Base HP`, `${pondFish.catalystYield}× Bio-Crystal`, tierSpec.name],
+        steps: [`${pondFish.baseHealth} Base HP`, `${pondFish.catalystYield}× Aquabits`, tierSpec.name],
       };
     } else {
       const species = getFishSpeciesProfile(def.id);
@@ -576,7 +576,25 @@ export function resolveInventoryItemMeta(
     const crusherFrom = CRUSHER_BY_OUTPUT.get(def.id);
     const furnaceFrom = FURNACE_BY_OUTPUT.get(def.id);
 
-    if (def.id === ITEM_IDS.COAL_FUEL) {
+    if (def.id === ITEM_IDS.AQUABIT) {
+      roleLabel = 'Physical Coin Item';
+      shortSubtitle = 'Minted from pond fish · 100× Condense into 1 Aqua Byte';
+      usageBadges.push({ label: 'Aquamint Press', tone: 'teal' });
+      usageBadges.push({ label: '100 = 1 Aqua Byte', tone: 'sky' });
+      connectedLoop = {
+        heading: 'Aquamint Loop',
+        steps: ['Pond Fish', 'Aquamint Press', '100× → Aqua Byte'],
+      };
+    } else if (def.id === ITEM_IDS.AQUA_BYTE) {
+      roleLabel = 'Condensed Physical Medallion';
+      shortSubtitle = 'Worth 100 Aquabits · Forges Mk IV–V Rods';
+      usageBadges.push({ label: '100× Aquabits', tone: 'amber' });
+      usageBadges.push({ label: 'Reversible in Forge', tone: 'sky' });
+      connectedLoop = {
+        heading: 'Density Forge',
+        steps: ['100× Aquabits', 'Density Forge', 'Mk IV–V Rod Upgrades'],
+      };
+    } else if (def.id === ITEM_IDS.COAL_FUEL) {
       roleLabel = 'Refining Fuel';
       shortSubtitle = 'Powers Stone Furnace smelting recipes';
       usageBadges.push({ label: 'Fuel for Stone Furnace', tone: 'amber' });

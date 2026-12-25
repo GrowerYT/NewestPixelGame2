@@ -15,15 +15,20 @@
 ---
 
 ## 2. Client Architecture (`src/`)
-- **Game Engine & Logic (`src/game/` — 78 files):**
-  - Core Loop & Canvas: `engine.ts`, `engineBackdrops.ts`, `engineChunkCache.ts`, `engineDecor.ts`, `engineOverlay.ts`, `enginePool.ts`, `openingFrameTick.ts`, `motionSmoothing.ts`.
-  - Lighting, Atmosphere & Post-FX: `lighting/lightCatalog.ts`, `lighting/lightingEngine.ts`, `postfx/qualityConfig.ts`, `postfx/shaders.ts`, `postfx/webglPostFx.ts`, `atmosphere/atmosphereEngine.ts`, `atmosphere/atmosphereProfiles.ts`, `atmosphere/atmosphereRenderer.ts`, `depthShadowPolish.ts`, `crackTextures.ts`.
-  - Catalogs & Rules: `catalogIds.ts`, `catalog.ts`, `catalogIndex.ts`, `catalogRecipes.ts`, `catalogStore.ts`, `pondCatalog.ts`, `tileRegistry.ts`, `config.ts`, `constants.ts`, `rules.ts`, `network.ts`, `version.ts`.
-  - Gameplay Subsystems: `physics.ts`, `fluids.ts`, `worldGen.ts`, `homeworld.ts`, `gems.ts`, `offline/localVirtualServer.ts`, `offline/indexedDbStore.ts`.
-  - Art & Avatars: `playerSpriteHD.ts`, `pixelArt.ts`, `tileAtlas.ts`, `wearableHandItemArt.ts`, `wearableKnightAuraArt.ts`, `wearableSciFiArmorArt.ts`, `cropArt.ts`, `pondArt.ts`, `farmableArt.ts`, `generatorSprites.ts`, `catalogArt30.ts`, `modernStructuralArt30.ts`, `sceneryThemeRenderers.ts`, `sceneryThemeRenderersPart2.ts`, `textureOverrides.ts`, `artTheme.ts`, `uiTheme.ts`, `uiTextureTheme.ts`.
-  - UX / Device Helpers: `audio.ts`, `haptics.ts`, `orientation.ts`, `format.ts`, `authTransitionController.ts`, `worldTransitionController.ts`.
-- **UI & Contexts (`src/components/`, `src/contexts/`):**
+- **Game Engine & Logic (`src/game/` — 11 domain subfolders + 83 barrel shims):**
+  - `src/game/core/` (19 files): `constants`, `config`, `rules`, `network`, `audio`, `physics`, `orientation`, `haptics`, `motionSmoothing`, `openingFrameTick`, `authTransitionController`, `worldTransitionController`, `artTheme`, `uiTheme`, `uiTextureTheme`, `format`, `gems`, `version`, `index`.
+  - `src/game/catalog/` (12 files): `baseItems`, `farmables`, `crops`, `architecturalPacks`, `economy`, `registry`, `mobility`, `catalogIds`, `catalogRecipes`, `catalogStore`, `pondCatalog`, `index`.
+  - `src/game/world/` (7 files): `worldGen`, `homeworld`, `fluids`, `tileRegistry`, `gatewayCatalog`, `gameAnnouncements`, `index`.
+  - `src/game/engine/` (10 files): `engineHelpers`, `tileRenderer`, `particleEffects`, `postFxPass`, `engineBackdrops`, `engineChunkCache`, `engineDecor`, `engineOverlay`, `enginePool`, `index` (orchestrated by `src/game/engine.ts`).
+  - `src/game/fishing/` (7 files): `config`, `data`, `helpers`, `controller`, `scoring`, `fishingReelerMath`, `index`.
+  - `src/game/art/` (22 files incl. `catalogArt30/`): `primitives`, `coreItems`, `wearablesItems`, `specialItems`, `index`, plus `blockTextures30`, `blockOverhang25D`, `crackTextures`, `cropArt`, `depthShadowPolish`, `farmableArt`, `fishingArt`, `generatorSprites`, `itemTexture25D`, `modernStructuralArt30`, `pixelArt`, `pondArt`, `sceneryThemeRenderers`, `sceneryThemeRenderersPart2`, `textureOverrides`, `tileAtlas`.
+  - `src/game/wearables/` (7 files): `playerSpriteHD`, `characterArtStyle`, `wearableKnightAuraArt`, `wearableHandItemArt`, `wearableSciFiArmorArt`, `wearableWings25D`, `index`.
+  - `src/game/offline/` (9 files incl. `server/`): `localVirtualServer.ts` (facade), `indexedDbStore.ts`, `server/typesAndHydration.ts`, `server/homeworldHandlers.ts`, `server/storeVendorHandlers.ts`, `server/worldTileHandlers.ts`, `server/tileActionHandlers.ts`, `server/adminHandlers.ts`, `localVirtualServer.test.ts`.
+  - Rendering Pipelines: `lighting/` (3 files), `postfx/` (3 files), `atmosphere/` (4 files).
+  - Compatibility Shims: 83 top-level `src/game/*.ts` barrels preserve every legacy import path.
+- **UI, Styles & Contexts (`src/components/`, `src/contexts/`, `src/styles/`):**
+  - `src/styles/` — 5 ordered CSS partials (`01-base-and-tokens.css` .. `05-dark-glass-theme.css`) imported from `src/index.css` right after `@import "tailwindcss";`.
   - `src/contexts/GameActionsContext.tsx` — Centralized HUD action router.
-  - `src/components/hub/` — `HubWorldsPage`, `HubProfilePage`, `HubMarketplacePage`, `HubAvatarStage`, `hubLogic`, `hubProfileBanners`, `useHubViewport`.
-  - `src/components/hud/` (41 files) — Inventory/Wardrobe drawers, Hotbar dock, Profile, DisplayBlock, Mannequin, HomeworldOverviewModal, HomeworldPondTab, AquariumTankModal, BioInfuserModal, FishingCatchCard, ProviderManagementModal, ScenicModulator, TileInspect, VisualFxSettingsPanel, PauseMenu, DeveloperToolPanelModal, `hudPixelIcons.tsx`, reactive top HUD values (paired with 11 crisp pixel-art HUD PNG assets in `public/assets/ui/hud/`).
-  - Top-Level Modals/Screens: `TitleScreen`, `ModeSelection`, `LoadingScreen`, `GameHud`, `AlteriaWindow`, `MachinePanels`, `PlayExploreBackdrop`.
+  - `src/components/hub/` — `HubWorldsPage` (`My Homeworld` signboard), `HubProfilePage`, `HubMarketplacePage` (3 bespoke stores), `marketplaceTheme.tsx`, `marketplace/marketplaceWidgets.tsx`, `HubAvatarStage`, `hubLogic`, `hubProfileBanners`, `useHubViewport`.
+  - `src/components/hud/` — `GameHudControls.tsx`, `inventory/inventoryHelpers.tsx`, Inventory/Wardrobe drawers, Hotbar dock, Profile, DisplayBlock, Mannequin, `AnnouncementsBoardModal`, `GatewayPanelModal`, `HomeworldOverviewModal`, `HomeworldPondTab`, `AquariumTankModal`, `BioInfuserModal` (Aquamint Press), `FishingStationModal`, `FishingMinigameHud`, `FishingCatchCard`, `ProviderManagementModal`, `ScenicModulator`, `TileInspect`, `VisualFxSettingsPanel`, `PauseMenu`, `DeveloperToolPanelModal`, `hudPixelIcons.tsx`, `plazaTextures.ts` (modal backdrops + header props).
+  - Top-Level Modals/Screens: `TitleScreen`, `ModeSelection` (enlarged pixel-art `PIXABYTE REALMS` title), `LoadingScreen`, `GameHud`, `AlteriaWindow`, `MachinePanels`, `PlayExploreBackdrop` (static ES-imported cosmic backdrop).

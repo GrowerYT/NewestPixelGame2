@@ -993,6 +993,8 @@ export function App() {
               coreTokens: msg.coreTokens ?? prev.coreTokens,
               worldLevel: msg.worldLevel ?? prev.worldLevel,
               worldXp: msg.worldXp ?? prev.worldXp,
+              activeGateway:
+                msg.activeGateway !== undefined ? msg.activeGateway : prev.activeGateway,
               revision: msg.revision ?? prev.revision,
             };
           });

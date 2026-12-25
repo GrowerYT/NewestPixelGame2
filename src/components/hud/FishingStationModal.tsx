@@ -48,7 +48,8 @@ export const FishingStationModal: React.FC<FishingStationModalProps> = ({
   const activeEntry =
     ownedRods.find((r) => r.spec.itemId === selectedRodId) ?? ownedRods[0] ?? null;
 
-  const bioCrystalQty = inventory.find((s) => s.itemId === ITEM_IDS.BIO_CATALYST)?.qty ?? 0;
+  const aquabitQty = inventory.find((s) => s.itemId === ITEM_IDS.AQUABIT)?.qty ?? 0;
+  const aquaByteQty = inventory.find((s) => s.itemId === ITEM_IDS.AQUA_BYTE)?.qty ?? 0;
 
   return (
     <div
@@ -135,10 +136,13 @@ export const FishingStationModal: React.FC<FishingStationModalProps> = ({
                 : 0;
 
               const hasLevel = recipe ? lv >= recipe.requiredRodLevel : false;
-              const hasCrystals = recipe ? bioCrystalQty >= recipe.bioCrystals : false;
+              const hasAquabits = recipe ? aquabitQty >= recipe.aquabits : false;
+              const hasAquaBytes = recipe ? aquaByteQty >= recipe.aquaBytes : false;
               const hasBits = recipe ? alterbits >= recipe.digibits : false;
               const hasFish = recipe?.signatureFishItemId ? sigFishQty >= 1 : true;
-              const canUpgrade = Boolean(recipe && hasLevel && hasCrystals && hasBits && hasFish);
+              const canUpgrade = Boolean(
+                recipe && hasLevel && hasAquabits && hasAquaBytes && hasBits && hasFish
+              );
 
               return (
                 <div className="space-y-3 rounded-xl border border-white/10 bg-slate-900/70 p-3">
@@ -204,15 +208,42 @@ export const FishingStationModal: React.FC<FishingStationModalProps> = ({
                           >
                             Rod Lv.{recipe.requiredRodLevel}
                           </span>
-                          <span
-                            className={`rounded-md border px-2 py-0.5 ${
-                              hasCrystals
-                                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                                : 'border-rose-400/50 bg-rose-500/15 text-rose-200'
-                            }`}
-                          >
-                            Bio-Crystals: {bioCrystalQty}/{recipe.bioCrystals}
-                          </span>
+                          {recipe.aquabits > 0 && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                                hasAquabits
+                                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-rose-400/50 bg-rose-500/15 text-rose-200'
+                              }`}
+                            >
+                              <img
+                                src={getItemIconUrl(ITEM_IDS.AQUABIT)}
+                                alt=""
+                                className="h-3.5 w-3.5 [image-rendering:pixelated]"
+                              />
+                              <span>
+                                Aquabits: {aquabitQty}/{recipe.aquabits}
+                              </span>
+                            </span>
+                          )}
+                          {recipe.aquaBytes > 0 && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                                hasAquaBytes
+                                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-rose-400/50 bg-rose-500/15 text-rose-200'
+                              }`}
+                            >
+                              <img
+                                src={getItemIconUrl(ITEM_IDS.AQUA_BYTE)}
+                                alt=""
+                                className="h-3.5 w-3.5 [image-rendering:pixelated]"
+                              />
+                              <span>
+                                Aqua Bytes: {aquaByteQty}/{recipe.aquaBytes}
+                              </span>
+                            </span>
+                          )}
                           <span
                             className={`rounded-md border px-2 py-0.5 ${
                               hasBits

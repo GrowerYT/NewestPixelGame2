@@ -73,7 +73,7 @@ export const FishingCatchCard: React.FC<FishingCatchCardProps> = ({ data, onDism
 
       {data.bonusCatalystGranted && (
         <div className="mt-2 rounded-lg border border-teal-400/35 bg-teal-500/15 px-2.5 py-1 text-[11px] font-semibold text-teal-200">
-          +1 Bonus Bio-Catalyst from Perfect Catch!
+          Bonus Aquabits from Perfect Catch!
         </div>
       )}
 

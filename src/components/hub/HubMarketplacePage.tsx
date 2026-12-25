@@ -3,9 +3,7 @@ import {
   ArrowLeft,
   Backpack,
   ChevronRight,
-  ChevronUp,
   Clock,
-  Lock,
   Minus,
   Plus,
 } from 'lucide-react';
@@ -42,21 +40,32 @@ import {
   type MarketplaceCurrency,
   type MarketplaceStoreId,
 } from './hubLogic.ts';
+import {
+  CATEGORY_PIXEL_PALETTES,
+  MARKETPLACE_HEADER_PALETTE,
+  PixelCornerRivetsSvg,
+  PixelIconPedestal,
+  PixelOutlinedText,
+  STORE_PIXEL_PALETTES,
+  STORE_THEMES,
+  StoreProductCard,
+  type PixelOutlinePalette,
+  type StoreThemeTokens,
+} from './marketplaceTheme.tsx';
 
-export type VendorActionPayload = {
-  action:
-    | 'reclaim_hoe'
-    | 'buy_hoe'
-    | 'buy_seed'
-    | 'buy_fertilizer'
-    | 'buy_pond_water'
-    | 'buy_fishing_station'
-    | 'sell_crop'
-    | 'sell_all_crops';
-  itemId?: number;
-  qty?: number;
-};
-
+import {
+  CurrencyGlyph,
+  CustomAmountControls,
+  EMPTY_STORE_QTYS,
+  formatGrowthTimeShort,
+  GemListingProductCard,
+  loadSavedStoreQtys,
+  QTY_STORAGE_KEY,
+  STORE_ART,
+  type StoreQuantityMap,
+  type VendorActionPayload,
+} from "./marketplace/marketplaceWidgets.tsx";
+export type { VendorActionPayload };
 export interface HubMarketplacePageProps {
   gems: number;
   alterbits: number;
@@ -72,439 +81,6 @@ export interface HubMarketplacePageProps {
   onUpgradeInventorySlots: () => void;
   onUiClick: () => void;
 }
-
-type StoreQuantityMap = Record<MarketplaceStoreId, Record<string, number>>;
-
-const QTY_STORAGE_KEY = 'alteria_marketplace_store_qtys_v2';
-
-const EMPTY_STORE_QTYS: StoreQuantityMap = {
-  farmers_market: {},
-  world_construction: {},
-  special_wardrobe: {},
-};
-
-// Natively composed low-resolution chunky pixel-art storefront banners & emblems matching game sprite scale
-const STORE_ART: Record<
-  MarketplaceStoreId,
-  { banner: string; icon: string; bannerPos: string }
-> = {
-  farmers_market: {
-    banner: new URL(
-      '../../assets/images/farmers_market_pixel_banner_1798133723786.jpg',
-      import.meta.url
-    ).href,
-    icon: new URL(
-      '../../assets/images/farmers_market_pixel_icon_1798133728056.jpg',
-      import.meta.url
-    ).href,
-    bannerPos: 'object-[center_62%]',
-  },
-  world_construction: {
-    banner: new URL(
-      '../../assets/images/world_construction_pixel_banner_1798133724868.jpg',
-      import.meta.url
-    ).href,
-    icon: new URL(
-      '../../assets/images/world_construction_pixel_icon_1798133727876.jpg',
-      import.meta.url
-    ).href,
-    bannerPos: 'object-[center_62%]',
-  },
-  special_wardrobe: {
-    banner: new URL(
-      '../../assets/images/equipment_adventure_pixel_banner_1798133727815.jpg',
-      import.meta.url
-    ).href,
-    icon: new URL(
-      '../../assets/images/equipment_adventure_pixel_icon_1798133728396.jpg',
-      import.meta.url
-    ).href,
-    bannerPos: 'object-center',
-  },
-};
-
-interface StoreThemeTokens {
-  pageBg: string;
-  headerBorder: string;
-  bannerBorder: string;
-  bannerTitleShadow: string;
-  emblemBorder: string;
-  cardBg: string;
-  cardBorder: string;
-  cardExpandedBorder: string;
-  cardExpandedBg: string;
-  slotBg: string;
-  accentText: string;
-  buyBtn: string;
-  presetActive: string;
-}
-
-const STORE_THEMES: Record<MarketplaceStoreId, StoreThemeTokens> = {
-  farmers_market: {
-    pageBg: 'bg-[#05120e]',
-    headerBorder: 'border-emerald-700/45',
-    bannerBorder: 'border-emerald-400/50 hover:border-emerald-300',
-    bannerTitleShadow: 'drop-shadow-[0_2px_10px_rgba(3,18,12,0.95)]',
-    emblemBorder: 'border-emerald-300/65 bg-[#07241a]',
-    cardBg: 'bg-[#091c16]/95 hover:bg-[#0d261e]',
-    cardBorder: 'border-emerald-700/45 hover:border-emerald-400/70',
-    cardExpandedBorder: 'border-emerald-400/85',
-    cardExpandedBg: 'bg-[#0b231b]/98',
-    slotBg: 'bg-[#040f0b] border-emerald-700/45',
-    accentText: 'text-emerald-300',
-    buyBtn: 'border-emerald-400/80 bg-emerald-600 hover:bg-emerald-500 text-white',
-    presetActive: 'bg-emerald-500/25 border-emerald-400 text-emerald-50',
-  },
-  world_construction: {
-    pageBg: 'bg-[#040c1b]',
-    headerBorder: 'border-sky-700/45',
-    bannerBorder: 'border-sky-400/50 hover:border-sky-300',
-    bannerTitleShadow: 'drop-shadow-[0_2px_10px_rgba(4,14,32,0.95)]',
-    emblemBorder: 'border-sky-300/65 bg-[#061b38]',
-    cardBg: 'bg-[#08152b]/95 hover:bg-[#0c1e3b]',
-    cardBorder: 'border-sky-800/55 hover:border-sky-400/70',
-    cardExpandedBorder: 'border-sky-400/85',
-    cardExpandedBg: 'bg-[#0a1b36]/98',
-    slotBg: 'bg-[#040b18] border-sky-800/55',
-    accentText: 'text-sky-300',
-    buyBtn: 'border-sky-400/80 bg-[#0284c7] hover:bg-[#0ea5e9] text-white',
-    presetActive: 'bg-sky-500/25 border-sky-400 text-sky-50',
-  },
-  special_wardrobe: {
-    pageBg: 'bg-[#110a07]',
-    headerBorder: 'border-amber-700/45',
-    bannerBorder: 'border-amber-400/50 hover:border-amber-300',
-    bannerTitleShadow: 'drop-shadow-[0_2px_10px_rgba(24,12,5,0.95)]',
-    emblemBorder: 'border-amber-300/65 bg-[#261509]',
-    cardBg: 'bg-[#1a110b]/95 hover:bg-[#24170f]',
-    cardBorder: 'border-amber-800/55 hover:border-amber-400/70',
-    cardExpandedBorder: 'border-amber-400/85',
-    cardExpandedBg: 'bg-[#21150d]/98',
-    slotBg: 'bg-[#0d0805] border-amber-800/55',
-    accentText: 'text-amber-300',
-    buyBtn: 'border-amber-400/80 bg-amber-600 hover:bg-amber-500 text-white',
-    presetActive: 'bg-amber-500/25 border-amber-400 text-amber-50',
-  },
-};
-
-function loadSavedStoreQtys(): StoreQuantityMap {
-  try {
-    const raw = window.sessionStorage.getItem(QTY_STORAGE_KEY);
-    if (!raw) return { ...EMPTY_STORE_QTYS };
-    const parsed = JSON.parse(raw) as Partial<StoreQuantityMap>;
-    return {
-      farmers_market: { ...(parsed.farmers_market ?? {}) },
-      world_construction: { ...(parsed.world_construction ?? {}) },
-      special_wardrobe: { ...(parsed.special_wardrobe ?? {}) },
-    };
-  } catch {
-    return { ...EMPTY_STORE_QTYS };
-  }
-}
-
-function formatGrowthTimeShort(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const mins = Math.floor(seconds / 60);
-  const rem = seconds % 60;
-  if (mins < 60) return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  const mRem = mins % 60;
-  return mRem > 0 ? `${hrs}h ${mRem}m` : `${hrs}h`;
-}
-
-const CurrencyGlyph: React.FC<{ currency: MarketplaceCurrency; className?: string }> = ({
-  currency,
-  className = 'w-3.5 h-3.5 shrink-0',
-}) => {
-  if (currency === 'alterbits') return <DigiBitsIcon className={className} />;
-  return <RedGemIcon className={className} />;
-};
-
-const CustomAmountControls: React.FC<{
-  qty: number;
-  maxQty: number;
-  presets: readonly number[];
-  theme: StoreThemeTokens;
-  disabled?: boolean;
-  testIdPrefix: string;
-  onChangeQty: (nextQty: number) => void;
-}> = ({ qty, maxQty, presets, theme, disabled = false, testIdPrefix, onChangeQty }) => {
-  const safeQty = normalizePurchaseQty(qty, maxQty);
-  return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-2"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="inline-flex items-center rounded-[8px] border border-white/15 bg-black/45 overflow-hidden">
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-dec`}
-          disabled={disabled || safeQty <= 1}
-          onClick={() => onChangeQty(safeQty - 1)}
-          aria-label="Decrease quantity"
-          className="w-8 h-8 flex items-center justify-center text-white/75 hover:text-white hover:bg-white/10 disabled:opacity-30 cursor-pointer"
-        >
-          <Minus className="w-3.5 h-3.5" />
-        </button>
-        <input
-          type="number"
-          min={1}
-          max={maxQty}
-          step={1}
-          disabled={disabled}
-          data-testid={`${testIdPrefix}-qty`}
-          aria-label="Purchase quantity"
-          value={safeQty}
-          onChange={(e) => {
-            const parsed = Number.parseInt(e.target.value, 10);
-            onChangeQty(Number.isFinite(parsed) ? parsed : 1);
-          }}
-          className="w-12 h-8 bg-transparent text-center font-mono-num tabular-nums text-xs font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-        />
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-inc`}
-          disabled={disabled || safeQty >= maxQty}
-          onClick={() => onChangeQty(safeQty + 1)}
-          aria-label="Increase quantity"
-          className="w-8 h-8 flex items-center justify-center text-white/75 hover:text-white hover:bg-white/10 disabled:opacity-30 cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      <div className="flex items-center gap-1">
-        {presets.map((preset) => {
-          const active = safeQty === preset;
-          return (
-            <button
-              key={preset}
-              type="button"
-              disabled={disabled || preset > maxQty}
-              onClick={() => onChangeQty(preset)}
-              className={`px-2 h-7 rounded-[6px] border font-mono-num tabular-nums text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-30 ${
-                active
-                  ? theme.presetActive
-                  : 'bg-black/35 border-white/15 text-white/70 hover:text-white'
-              }`}
-            >
-              ×{preset}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-interface ExpandableProductCardProps {
-  testId: string;
-  expanded: boolean;
-  onToggleExpand: () => void;
-  icon: React.ReactNode;
-  name: string;
-  unitPriceNode: React.ReactNode;
-  ownedBadge?: string;
-  locked?: boolean;
-  theme: StoreThemeTokens;
-  children: React.ReactNode;
-}
-
-/**
- * Unified compact-by-default product tile:
- * - Collapsed: ONLY Item Icon, Item Name, and Cost Per Unit below.
- * - Expanded (on tap): Expands smoothly in place revealing item details + purchasing controls.
- */
-const ExpandableProductCard: React.FC<ExpandableProductCardProps> = ({
-  testId,
-  expanded,
-  onToggleExpand,
-  icon,
-  name,
-  unitPriceNode,
-  ownedBadge,
-  locked = false,
-  theme,
-  children,
-}) => {
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        data-testid={testId}
-        aria-expanded={false}
-        onClick={onToggleExpand}
-        className={`hub-press-btn text-center rounded-[12px] border p-3 flex flex-col items-center justify-between gap-2 transition-colors cursor-pointer min-h-[124px] ${
-          locked ? 'opacity-65' : ''
-        } ${theme.cardBg} ${theme.cardBorder}`}
-      >
-        <div
-          className={`w-12 h-12 rounded-[10px] border flex items-center justify-center shrink-0 relative ${theme.slotBg}`}
-        >
-          {icon}
-          {locked && (
-            <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/85 border border-amber-400/70 flex items-center justify-center text-amber-300">
-              <Lock className="w-2.5 h-2.5" />
-            </span>
-          )}
-          {ownedBadge && (
-            <span className="absolute -bottom-1.5 -right-1.5 rounded bg-sky-500/90 border border-sky-300/80 px-1 py-0.5 text-[8px] font-bold text-white shadow">
-              {ownedBadge}
-            </span>
-          )}
-        </div>
-        <div className="w-full min-w-0">
-          <div className="text-xs font-bold text-[#f4f8ff] leading-tight line-clamp-2">
-            {name}
-          </div>
-          <div className="mt-1 flex items-center justify-center">{unitPriceNode}</div>
-        </div>
-      </button>
-    );
-  }
-
-  return (
-    <div
-      data-testid={testId}
-      aria-expanded={true}
-      className={`col-span-2 sm:col-span-2 lg:col-span-2 rounded-[14px] border p-3.5 flex flex-col gap-3 shadow-lg ${theme.cardExpandedBg} ${theme.cardExpandedBorder}`}
-    >
-      <button
-        type="button"
-        onClick={onToggleExpand}
-        className="w-full text-left flex items-center justify-between gap-3 cursor-pointer"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className={`w-12 h-12 rounded-[10px] border flex items-center justify-center shrink-0 relative ${theme.slotBg}`}
-          >
-            {icon}
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-bold text-white leading-snug truncate">{name}</div>
-            <div className="mt-0.5 flex items-center gap-2">{unitPriceNode}</div>
-          </div>
-        </div>
-        <span
-          aria-label="Collapse product details"
-          className="w-8 h-8 rounded-[8px] border border-white/15 bg-black/35 flex items-center justify-center text-white/75 hover:text-white shrink-0"
-        >
-          <ChevronUp className="w-4 h-4" />
-        </span>
-      </button>
-
-      <div className="pt-2.5 border-t border-white/10 flex flex-col gap-2.5">{children}</div>
-    </div>
-  );
-};
-
-const GemListingProductCard: React.FC<{
-  listing: GemStoreListing;
-  gems: number;
-  qty: number;
-  expanded: boolean;
-  theme: StoreThemeTokens;
-  onToggleExpand: () => void;
-  onChangeQty: (nextQty: number) => void;
-  onBuy: (id: string, qty: number) => void;
-}> = ({ listing, gems, qty, expanded, theme, onToggleExpand, onChangeQty, onBuy }) => {
-  const preview = computePurchasePreview(listing.gemPrice, qty, gems, 99);
-  return (
-    <ExpandableProductCard
-      testId={`market-listing-${listing.id}`}
-      expanded={expanded}
-      onToggleExpand={onToggleExpand}
-      theme={theme}
-      name={listing.name}
-      icon={
-        <img
-          src={getItemIconUrl(listing.iconItemId)}
-          alt={listing.name}
-          className="w-9 h-9 pixelated"
-          referrerPolicy="no-referrer"
-        />
-      }
-      unitPriceNode={
-        <span className="inline-flex items-center gap-1 font-mono-num tabular-nums text-[11px] font-bold text-[#fca5a5]">
-          <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>{formatHudNumber(listing.gemPrice)}</span>
-        </span>
-      }
-    >
-      <p className="text-xs text-white/75 leading-relaxed">{listing.description}</p>
-
-      {/* Included items breakdown */}
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-white/85 font-mono-num">
-        {listing.grants.map((g, idx) => {
-          const def = getItemDef(g.itemId);
-          return (
-            <span
-              key={`${listing.id}-${g.itemId}`}
-              className="inline-flex items-center gap-1 text-[11px] text-white/85"
-            >
-              {idx > 0 && (
-                <span aria-hidden="true" className="text-white/30 mr-0.5">
-                  ·
-                </span>
-              )}
-              <img
-                src={getItemIconUrl(g.itemId)}
-                alt={def?.name ?? 'Item'}
-                className="w-4 h-4 pixelated shrink-0"
-                referrerPolicy="no-referrer"
-              />
-              <span>
-                {g.qty * preview.qty}× {def?.name ?? `#${g.itemId}`}
-              </span>
-            </span>
-          );
-        })}
-        {listing.randomPool && listing.randomPool.entries.length > 0 && (
-          <span className="text-violet-300">
-            · +{listing.randomPool.rolls * preview.qty} bonus rolls
-          </span>
-        )}
-      </div>
-
-      <CustomAmountControls
-        qty={preview.qty}
-        maxQty={99}
-        presets={[1, 2, 5, 10]}
-        theme={theme}
-        testIdPrefix={`market-${listing.id}`}
-        onChangeQty={onChangeQty}
-      />
-
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <div className="min-w-0 font-mono-num tabular-nums">
-          <div className="inline-flex items-center gap-1 text-xs font-bold text-[#fca5a5]">
-            <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
-            <span>{formatHudNumber(preview.totalCost)}</span>
-          </div>
-          <div
-            className={`text-[10.5px] ${
-              preview.canAfford ? 'text-emerald-300/90' : 'text-rose-300'
-            }`}
-          >
-            {preview.canAfford
-              ? `After: ${formatHudNumber(preview.remainingBalance)}`
-              : `Short ${formatHudNumber(Math.abs(preview.remainingBalance))}`}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          data-testid={`market-buy-${listing.id}`}
-          disabled={!preview.canAfford}
-          onClick={() => onBuy(listing.id, preview.qty)}
-          className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:pointer-events-none ${theme.buyBtn}`}
-        >
-          {preview.canAfford ? `Buy ×${preview.qty}` : 'Need Gems'}
-        </button>
-      </div>
-    </ExpandableProductCard>
-  );
-};
 
 export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
   gems,
@@ -608,8 +184,8 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
   const getCategoryItemCount = useCallback(
     (categoryId: MarketplaceCategoryId): number => {
       if (categoryId === 'crop_seeds') return CROP_SPECS.length;
-      if (categoryId === 'farming_toolshed') return 1;
-      if (categoryId === 'consumable_boosting') return FERTILIZER_SPECS.length;
+      if (categoryId === 'farming_toolshed') return 2;
+      if (categoryId === 'consumable_boosting') return FERTILIZER_SPECS.length + 1;
       return getListingsForMarketplaceCategory(allListings, categoryId).length;
     },
     [allListings]
@@ -626,9 +202,13 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
       <div
         data-testid="hub-marketplace-directory"
         className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#040a17]"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 50% 0%, rgba(56,189,248,0.12), transparent 55%)',
+        }}
       >
-        {/* Minimal Marketplace Top Bar */}
-        <header className="shrink-0 h-14 px-3 sm:px-5 bg-[#040c1b]/92 flex items-center justify-between gap-4">
+        {/* Marketplace Top Bar with Outlined Pixel Title */}
+        <header className="shrink-0 h-15 px-3 sm:px-5 bg-[#040c1b]/95 border-b-2 border-[#0284c7]/45 flex items-center justify-between gap-4 shadow-[0_3px_0_#020612]">
           <div className="flex items-center gap-3 min-w-0">
             {onExitMarketplace && (
               <button
@@ -638,45 +218,61 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                   onUiClick();
                   onExitMarketplace();
                 }}
-                className="hub-press-btn min-h-[38px] px-3 rounded-[9px] border border-[#36628f]/65 bg-[#081934] hover:border-[#38bdf8] text-xs font-pixel text-[#ecf6ff] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="hub-press-btn min-h-[38px] px-3 rounded-[8px] border-2 border-[#38bdf8]/75 bg-[#081934] hover:border-[#bae6fd] text-xs font-pixel text-[#ecf6ff] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_0_0_2px_#020612,inset_0_1px_0_rgba(255,255,255,0.2)]"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>Back</span>
               </button>
             )}
-            <h1 className="font-pixel text-sm sm:text-base text-[#f0f9ff] whitespace-nowrap truncate">
-              Marketplace
-            </h1>
+            <h1 className="sr-only">Marketplace</h1>
+            <PixelOutlinedText
+              text="Marketplace"
+              palette={MARKETPLACE_HEADER_PALETTE}
+              scale={2}
+              letterGap={2}
+              className="h-[18px] sm:h-[22px] w-auto"
+            />
           </div>
         </header>
 
-        {/* 3 Full-Viewport Interactive Storefront Banners (Texture + Emblem + Name ONLY) */}
-        <div className="flex-1 min-h-0 flex flex-col gap-3 p-3 sm:p-5 overflow-y-auto">
+        {/* 3 Full-Viewport Storefront Banners with Stepped Pixel Outlines, Rivets & Embossed Titles */}
+        <div className="flex-1 min-h-0 flex flex-col gap-3.5 p-3 sm:p-5 overflow-y-auto">
           {MARKETPLACE_STORES.map((store) => {
             const art = STORE_ART[store.id];
-            const theme = STORE_THEMES[store.id];
+            const palette = STORE_PIXEL_PALETTES[store.id];
             return (
               <button
                 key={store.id}
                 type="button"
                 data-testid={`marketplace-store-card-${store.id}`}
                 onClick={() => openStore(store.id)}
-                className={`group relative flex-1 min-h-[140px] w-full rounded-[16px] border overflow-hidden text-left cursor-pointer transition-all duration-200 focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${theme.bannerBorder}`}
+                style={{
+                  borderColor: palette.rim,
+                  boxShadow: `0 0 0 2px ${palette.outer}, 0 8px 24px rgba(0,0,0,0.68), inset 0 1px 0 ${palette.accent}55`,
+                }}
+                className="group relative flex-1 min-h-[140px] w-full rounded-[12px] border-2 overflow-hidden text-left cursor-pointer transition-all duration-150 hover:brightness-110 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bae6fd]"
               >
                 {/* Storefront Pixel Art Banner Texture */}
                 <img
                   src={art.banner}
                   alt={store.title}
                   referrerPolicy="no-referrer"
-                  className={`absolute inset-0 w-full h-full object-cover pixelated transition-[filter] duration-200 group-hover:brightness-115 ${art.bannerPos}`}
+                  className={`absolute inset-0 w-full h-full object-cover pixelated transition-[filter] duration-200 ${art.bannerPos}`}
                 />
                 {/* Measured Contrast Scrim for Crisp Title Legibility */}
-                <div className="absolute inset-0 bg-gradient-to-r from-[#040a16]/88 via-[#040a16]/45 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#030712]/90 via-[#030712]/48 to-transparent" />
 
-                {/* Pixel Art Emblem + Storefront Name ONLY */}
+                <PixelCornerRivetsSvg palette={palette} inset="1.5" />
+
+                {/* Outlined Pixel Emblem + Custom Embossed Store Title Artwork */}
                 <div className="relative z-10 h-full px-5 sm:px-8 py-4 flex items-center gap-4 sm:gap-5">
                   <div
-                    className={`w-16 h-16 sm:w-20 sm:h-20 rounded-[14px] border-2 overflow-hidden shrink-0 shadow-[0_6px_22px_rgba(0,0,0,0.65)] ${theme.emblemBorder}`}
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-[12px] border-2 overflow-hidden shrink-0"
+                    style={{
+                      borderColor: palette.accent,
+                      backgroundColor: palette.slotBgHex,
+                      boxShadow: `0 0 0 2px ${palette.outer}, 0 6px 20px rgba(0,0,0,0.75)`,
+                    }}
                   >
                     <img
                       src={art.icon}
@@ -685,11 +281,17 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                       className="w-full h-full object-cover pixelated"
                     />
                   </div>
-                  <span
-                    className={`font-pixel text-lg sm:text-2xl md:text-3xl text-white tracking-wide ${theme.bannerTitleShadow}`}
-                  >
-                    {store.title}
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="sr-only">{store.title}</span>
+                    <PixelOutlinedText
+                      text={store.title}
+                      palette={palette.text}
+                      outlineColor={palette.outer}
+                      scale={2}
+                      letterGap={1}
+                      className="h-[22px] sm:h-[30px] md:h-[34px] w-auto"
+                    />
+                  </div>
                 </div>
               </button>
             );
@@ -703,18 +305,21 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
   const activeStoreMeta = MARKETPLACE_STORES.find((s) => s.id === selectedStore)!;
   const activeArt = STORE_ART[selectedStore];
   const theme = STORE_THEMES[selectedStore];
+  const storePalette = STORE_PIXEL_PALETTES[selectedStore];
   const storeCategories = getStoreCategories(selectedStore);
   const activeCategoryMeta = selectedCategory ? getCategoryMeta(selectedCategory) ?? null : null;
+  const activePalette = activeCategoryMeta
+    ? CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id]
+    : storePalette;
   const isStoreHomepage = activeStoreMeta.hasCategories && !activeCategoryMeta;
 
-  // Storefront homepage displays all currencies supported by its categories (read-only);
-  // Specific category pages and direct-catalog storefronts display strictly their single currency.
   const headerCurrencies: readonly MarketplaceCurrency[] = activeCategoryMeta
     ? [activeCategoryMeta.currency]
     : getStoreSupportedCurrencies(selectedStore);
 
   const backpackUpgradeCost = 250;
   const backpackAtMax = maxInventorySlots >= 60;
+  const backpackPct = Math.min(100, Math.round((usedBackpackSlots / Math.max(1, maxInventorySlots)) * 100));
   const backpackPreview = computePurchasePreview(backpackUpgradeCost, 1, gems, 1);
 
   return (
@@ -725,20 +330,56 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
           : `hub-marketplace-store-${selectedStore}`
       }
       className={`flex-1 min-h-0 flex flex-col overflow-hidden ${theme.pageBg}`}
+      style={theme.pageBackdropStyle}
     >
-      {/* Storefront / Category Themed Banner Header */}
+      {/* Bespoke Storefront / Category Header */}
       <header
-        className={`relative shrink-0 h-16 sm:h-[72px] px-3 sm:px-5 border-b overflow-hidden flex items-center justify-between gap-3 ${theme.headerBorder}`}
+        className="relative shrink-0 h-16 sm:h-[74px] px-3 sm:px-5 border-b-2 overflow-hidden flex items-center justify-between gap-3"
+        style={{
+          borderColor: activePalette.rim,
+          boxShadow: `0 3px 0 ${activePalette.outer}`,
+        }}
       >
         <img
           src={activeArt.banner}
           alt=""
           referrerPolicy="no-referrer"
-          className={`absolute inset-0 w-full h-full object-cover pixelated opacity-35 pointer-events-none ${activeArt.bannerPos}`}
+          className={`absolute inset-0 w-full h-full object-cover pixelated opacity-30 pointer-events-none ${activeArt.bannerPos}`}
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/55 to-black/75 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/82 via-black/62 to-black/82 pointer-events-none" />
 
-        {/* Left: Direct Back + Storefront/Category Identity */}
+        {/* Store-Unique Header Trim Strip */}
+        {selectedStore === 'farmers_market' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] opacity-85"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(90deg, #10b981 0px, #10b981 12px, #fef08a 12px, #fef08a 24px)',
+            }}
+          />
+        )}
+        {selectedStore === 'world_construction' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
+            style={{
+              background: `linear-gradient(90deg, transparent, ${activePalette.accent}, #ffffff, ${activePalette.accent}, transparent)`,
+            }}
+          />
+        )}
+        {selectedStore === 'special_wardrobe' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
+            style={{
+              background:
+                'linear-gradient(90deg, #78350f, #fde047, #fefce8, #fde047, #78350f)',
+            }}
+          />
+        )}
+
+        {/* Left: Back Button + Outlined Icon + Custom Embossed Pixel Title */}
         <div className="relative z-10 flex items-center gap-2.5 sm:gap-3 min-w-0">
           {activeCategoryMeta ? (
             <button
@@ -746,7 +387,11 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
               data-testid="marketplace-back-store-home"
               onClick={exitCategoryToStoreHome}
               aria-label={`Back to ${activeStoreMeta.title}`}
-              className="hub-press-btn min-h-[40px] px-3 rounded-[9px] border border-white/25 bg-black/55 hover:bg-black/75 text-xs font-pixel text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              style={{
+                borderColor: storePalette.rim,
+                boxShadow: `0 0 0 2px ${storePalette.outer}`,
+              }}
+              className="hub-press-btn min-h-[38px] px-3 rounded-[8px] border-2 bg-black/65 hover:bg-black/85 text-xs font-pixel text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">{activeStoreMeta.shortTitle}</span>
@@ -757,43 +402,59 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
               data-testid="marketplace-back-directory"
               onClick={exitStoreToDirectory}
               aria-label="Back to Marketplace"
-              className="hub-press-btn min-h-[40px] px-3 rounded-[9px] border border-white/25 bg-black/55 hover:bg-black/75 text-xs font-pixel text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              style={{
+                borderColor: storePalette.rim,
+                boxShadow: `0 0 0 2px ${storePalette.outer}`,
+              }}
+              className="hub-press-btn min-h-[38px] px-3 rounded-[8px] border-2 bg-black/65 hover:bg-black/85 text-xs font-pixel text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">Marketplace</span>
             </button>
           )}
 
-          <div
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-[10px] border overflow-hidden shrink-0 flex items-center justify-center ${theme.emblemBorder}`}
+          <PixelIconPedestal
+            palette={activePalette}
+            sizeClass="w-10 h-10 sm:w-11 sm:h-11"
           >
             {activeCategoryMeta ? (
               <img
                 src={getItemIconUrl(activeCategoryMeta.iconItemId)}
                 alt=""
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 object-contain pixelated"
+                className="w-7 h-7 sm:w-8 sm:h-8 object-contain pixelated"
               />
             ) : (
               <img
                 src={activeArt.icon}
                 alt=""
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover pixelated"
+                className="w-full h-full object-cover pixelated rounded-[4px]"
               />
             )}
-          </div>
+          </PixelIconPedestal>
+
           <div className="min-w-0">
-            <h1 className="font-pixel text-sm sm:text-base text-white truncate">
+            <h1 className="sr-only">
               {activeCategoryMeta ? activeCategoryMeta.title : activeStoreMeta.title}
             </h1>
+            <PixelOutlinedText
+              text={activeCategoryMeta ? activeCategoryMeta.title : activeStoreMeta.title}
+              palette={activePalette.text}
+              outlineColor={activePalette.outer}
+              scale={2}
+              letterGap={1}
+              className="h-[16px] sm:h-[20px] w-auto"
+            />
             {activeCategoryMeta && (
-              <div className="text-[11px] text-white/65 truncate">{activeStoreMeta.title}</div>
+              <div className="text-[10.5px] text-white/65 truncate mt-0.5">
+                {activeStoreMeta.title}
+              </div>
             )}
           </div>
         </div>
 
-        {/* Right: Read-Only Currency Balances (No Currency Selector Toggle) */}
+        {/* Right: Outlined Read-Only Currency Balances */}
         <div
           className="relative z-10 flex items-center gap-2 shrink-0"
           data-testid={`marketplace-currency-bar-${selectedStore}`}
@@ -805,7 +466,11 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                 key={currency}
                 data-testid={`marketplace-currency-${selectedStore}-${currency}`}
                 title={MARKETPLACE_CURRENCY_META[currency].label}
-                className="min-h-[38px] px-3 rounded-[10px] border border-white/20 bg-black/60 inline-flex items-center gap-2 font-mono-num tabular-nums text-xs sm:text-sm font-bold text-white whitespace-nowrap"
+                style={{
+                  borderColor: currency === 'gems' ? '#f43f5e' : '#38bdf8',
+                  boxShadow: '0 0 0 2px #020612, inset 0 1px 0 rgba(255,255,255,0.18)',
+                }}
+                className="min-h-[36px] px-3 rounded-[8px] border-2 bg-black/70 inline-flex items-center gap-2 font-mono-num tabular-nums text-xs sm:text-sm font-bold text-white whitespace-nowrap"
               >
                 <CurrencyGlyph currency={currency} className="w-4 h-4 shrink-0" />
                 <AnimatedCurrencyValue value={balance} />
@@ -815,63 +480,133 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Store Body */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4 space-y-5">
         {/* ======================== STOREFRONT CATEGORY SELECTOR HOMEPAGE ======================== */}
         {isStoreHomepage && (
-          <div
-            data-testid={`marketplace-category-selector-${selectedStore}`}
-            className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5"
-          >
-            {storeCategories.map((cat) => {
-              const count = getCategoryItemCount(cat.id);
-              const currencyLabel = MARKETPLACE_CURRENCY_META[cat.currency].label;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  data-testid={`marketplace-category-card-${cat.id}`}
-                  onClick={() => openCategory(cat.id)}
-                  className={`group hub-press-btn text-left rounded-[14px] border p-4 flex items-center justify-between gap-4 transition-all duration-150 cursor-pointer min-h-[104px] ${theme.cardBg} ${theme.cardBorder}`}
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div
-                      className={`w-14 h-14 rounded-[12px] border flex items-center justify-center shrink-0 ${theme.slotBg}`}
-                    >
-                      <img
-                        src={getItemIconUrl(cat.iconItemId)}
-                        alt={cat.title}
-                        className="w-10 h-10 pixelated object-contain"
-                        referrerPolicy="no-referrer"
+          <div className="max-w-4xl mx-auto space-y-4">
+            {/* Store-Unique Intro Atmosphere Ribbon */}
+            {selectedStore === 'farmers_market' && (
+              <div
+                className="rounded-[10px] border-2 border-[#10b981]/60 bg-[#082016]/90 px-4 py-2.5 flex items-center justify-between gap-3"
+                style={{ boxShadow: '0 0 0 2px #020705' }}
+              >
+                <span className="text-xs text-emerald-100/90 font-medium">
+                  Fresh harvest supplies, crop seeds, and farm tools — priced in Digibits.
+                </span>
+                <DigiBitsIcon className="w-4 h-4 shrink-0" />
+              </div>
+            )}
+            {selectedStore === 'world_construction' && (
+              <div
+                className="rounded-[10px] border-2 border-[#38bdf8]/60 bg-[#071933]/90 px-4 py-2.5 flex items-center justify-between gap-3"
+                style={{
+                  boxShadow: '0 0 0 2px #02050d',
+                  backgroundImage:
+                    'linear-gradient(rgba(56,189,248,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.06) 1px, transparent 1px)',
+                  backgroundSize: '18px 18px',
+                }}
+              >
+                <span className="text-xs text-sky-100/90 font-medium">
+                  Engineering modules, power engines, atmospheric rigs, and architectural kits.
+                </span>
+                <RedGemIcon className="w-4 h-4 shrink-0" />
+              </div>
+            )}
+
+            <div
+              data-testid={`marketplace-category-selector-${selectedStore}`}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+            >
+              {storeCategories.map((cat) => {
+                const count = getCategoryItemCount(cat.id);
+                const currencyLabel = MARKETPLACE_CURRENCY_META[cat.currency].label;
+                const catPalette = CATEGORY_PIXEL_PALETTES[cat.id];
+                const isBlueprint = selectedStore === 'world_construction';
+
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    data-testid={`marketplace-category-card-${cat.id}`}
+                    onClick={() => openCategory(cat.id)}
+                    style={{
+                      borderColor: catPalette.rim,
+                      background: `linear-gradient(180deg, ${catPalette.bgTop} 0%, ${catPalette.bgBot} 100%)`,
+                      boxShadow: `0 0 0 2px ${catPalette.outer}, 0 6px 18px rgba(0,0,0,0.55), inset 0 1px 0 ${catPalette.accent}45`,
+                    }}
+                    className="group hub-press-btn relative text-left rounded-[12px] border-2 p-4 flex items-center justify-between gap-4 transition-all duration-150 cursor-pointer min-h-[112px] overflow-hidden hover:brightness-110 active:translate-y-[1px]"
+                  >
+                    <PixelCornerRivetsSvg palette={catPalette} inset="1" />
+
+                    {/* Store-Specific Surface Motif */}
+                    {isBlueprint ? (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 opacity-45"
+                        style={{
+                          backgroundImage: `linear-gradient(${catPalette.accent}18 1px, transparent 1px), linear-gradient(90deg, ${catPalette.accent}18 1px, transparent 1px)`,
+                          backgroundSize: '18px 18px',
+                        }}
                       />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-pixel text-sm sm:text-base text-white truncate">
-                        {cat.title}
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-[4px] opacity-85"
+                        style={{
+                          background: `repeating-linear-gradient(90deg, ${catPalette.rim} 0px, ${catPalette.rim} 10px, ${catPalette.mid} 10px, ${catPalette.mid} 20px)`,
+                        }}
+                      />
+                    )}
+
+                    <div className="relative z-10 flex items-center gap-3.5 min-w-0">
+                      <PixelIconPedestal palette={catPalette} sizeClass="w-14 h-14">
+                        <img
+                          src={getItemIconUrl(cat.iconItemId)}
+                          alt={cat.title}
+                          className="w-10 h-10 pixelated object-contain"
+                          referrerPolicy="no-referrer"
+                        />
+                      </PixelIconPedestal>
+
+                      <div className="min-w-0">
+                        <span className="sr-only">{cat.title}</span>
+                        <PixelOutlinedText
+                          text={cat.title}
+                          palette={catPalette.text}
+                          outlineColor={catPalette.outer}
+                          scale={2}
+                          letterGap={1}
+                          className="h-[16px] sm:h-[18px] w-auto"
+                        />
+                        <p className="text-xs text-white/75 line-clamp-2 mt-1.5 leading-snug">
+                          {cat.subtitle}
+                        </p>
+                        <div className="mt-2 inline-flex items-center gap-1.5 font-mono-num text-[11px] font-bold text-white/85">
+                          <CurrencyGlyph currency={cat.currency} className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {cat.comingSoon
+                              ? `Coming Soon · ${currencyLabel}`
+                              : `${count} ${count === 1 ? 'item' : 'items'} · ${currencyLabel}`}
+                          </span>
+                        </div>
                       </div>
-                      <p className="text-xs text-white/65 line-clamp-2 mt-1 leading-snug">
-                        {cat.subtitle}
-                      </p>
-                      <div className="mt-2 inline-flex items-center gap-1.5 font-mono-num text-[11px] font-bold text-white/80">
-                        <CurrencyGlyph currency={cat.currency} className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {cat.comingSoon
-                            ? `Coming Soon · ${currencyLabel}`
-                            : `${count} ${count === 1 ? 'item' : 'items'} · ${currencyLabel}`}
-                        </span>
-                      </div>
                     </div>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-white/45 group-hover:text-white shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
-                </button>
-              );
-            })}
+
+                    <ChevronRight
+                      className="relative z-10 w-5 h-5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                      style={{ color: catPalette.accent }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
         {/* ======================== 1. FARMER'S MARKET CATEGORIES (DIGIBITS) ======================== */}
         {selectedStore === 'farmers_market' && activeCategoryMeta?.id === 'crop_seeds' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-start">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 items-start">
             {CROP_SPECS.map((crop) => {
               const reqLv = getCropMasteryRequiredLevel(crop.seedId);
               const unlocked = cropMasteryLevel >= reqLv;
@@ -886,8 +621,10 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
               );
 
               return (
-                <ExpandableProductCard
+                <StoreProductCard
                   key={crop.seedId}
+                  storeId="farmers_market"
+                  categoryPalette={CATEGORY_PIXEL_PALETTES.crop_seeds}
                   testId={`market-seed-${crop.seedId}`}
                   expanded={expandedProductKey === productKey}
                   onToggleExpand={() => toggleProductExpanded(productKey)}
@@ -909,7 +646,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                     </span>
                   }
                 >
-                  <div className="flex items-center gap-2.5 text-xs text-white/80 font-mono-num flex-wrap">
+                  <div className="flex items-center gap-2.5 rounded-[8px] border border-emerald-500/25 bg-black/35 px-2.5 py-2 text-xs text-white/85 font-mono-num flex-wrap">
                     <span className="inline-flex items-center gap-1">
                       <img
                         src={getItemIconUrl(crop.cropItemId)}
@@ -971,27 +708,29 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                               qty: preview.qty,
                             });
                           }}
-                          className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
+                          className={`hub-press-btn min-h-[38px] px-4 rounded-[8px] border-2 font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
                         >
                           {preview.canAfford ? `Buy ×${preview.qty}` : 'Need Digibits'}
                         </button>
                       </div>
                     </>
                   )}
-                </ExpandableProductCard>
+                </StoreProductCard>
               );
             })}
           </div>
         )}
 
         {selectedStore === 'farmers_market' && activeCategoryMeta?.id === 'farming_toolshed' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-start">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 items-start">
             {(() => {
               const hoeKey = 'farming_hoe';
               const hoeQty = getProductQty('farmers_market', hoeKey, 10);
               const hoePreview = computePurchasePreview(50, hoeQty, alterbits, 10);
               return (
-                <ExpandableProductCard
+                <StoreProductCard
+                  storeId="farmers_market"
+                  categoryPalette={CATEGORY_PIXEL_PALETTES.farming_toolshed}
                   testId="market-farming-hoe"
                   expanded={expandedProductKey === hoeKey}
                   onToggleExpand={() => toggleProductExpanded(hoeKey)}
@@ -1018,7 +757,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                     )
                   }
                 >
-                  <p className="text-xs text-white/75 leading-relaxed">
+                  <p className="text-xs text-white/80 leading-relaxed">
                     Equip from your Wardrobe to till soil blocks into fertile farm plots.
                   </p>
                   <div className="text-[11px] font-mono-num text-white/65">
@@ -1033,7 +772,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                           onUiClick();
                           onVendorAction({ action: 'reclaim_hoe' });
                         }}
-                        className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer ${theme.buyBtn}`}
+                        className={`hub-press-btn min-h-[38px] px-4 rounded-[8px] border-2 font-pixel text-[11px] cursor-pointer ${theme.buyBtn}`}
                       >
                         Reclaim Free
                       </button>
@@ -1072,14 +811,14 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                             onUiClick();
                             onVendorAction({ action: 'buy_hoe', qty: hoePreview.qty });
                           }}
-                          className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
+                          className={`hub-press-btn min-h-[38px] px-4 rounded-[8px] border-2 font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
                         >
                           {hoePreview.canAfford ? `Buy ×${hoePreview.qty}` : 'Need Digibits'}
                         </button>
                       </div>
                     </>
                   )}
-                </ExpandableProductCard>
+                </StoreProductCard>
               );
             })()}
             {(() => {
@@ -1088,7 +827,9 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
               const stationQty = getProductQty('farmers_market', stationKey, 5);
               const stationPreview = computePurchasePreview(250, stationQty, alterbits, 5);
               return (
-                <ExpandableProductCard
+                <StoreProductCard
+                  storeId="farmers_market"
+                  categoryPalette={CATEGORY_PIXEL_PALETTES.farming_toolshed}
                   testId="market-fishing-station"
                   expanded={expandedProductKey === stationKey}
                   onToggleExpand={() => toggleProductExpanded(stationKey)}
@@ -1111,9 +852,9 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                   ownedBadge={`×${owned}`}
                 >
                   <>
-                    <p className="text-[11px] leading-relaxed text-[#cfe7ff]/85">
+                    <p className="text-xs leading-relaxed text-[#cfe7ff]/85">
                       Angler workbench for upgrading leveled Pond Rods from Mk I to Mk V Masterwork
-                      using Bio-Crystals and DigiBits.
+                      using Aquabits, Aqua Bytes, and DigiBits.
                     </p>
                     <CustomAmountControls
                       qty={stationPreview.qty}
@@ -1123,8 +864,8 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                       testIdPrefix="fishing-station"
                       onChangeQty={(n) => setProductQty('farmers_market', stationKey, n, 5)}
                     />
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-bold text-[#7dd3fc]">
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-[#7dd3fc]">
                         <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                         <span>{formatHudNumber(stationPreview.totalCost)}</span>
                       </span>
@@ -1136,28 +877,30 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                           onUiClick();
                           onVendorAction({ action: 'buy_fishing_station', qty: stationPreview.qty });
                         }}
-                        className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
+                        className={`hub-press-btn min-h-[38px] px-4 rounded-[8px] border-2 font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
                       >
                         {stationPreview.canAfford ? `Buy ×${stationPreview.qty}` : 'Need Digibits'}
                       </button>
                     </div>
                   </>
-                </ExpandableProductCard>
+                </StoreProductCard>
               );
             })()}
           </div>
         )}
 
         {selectedStore === 'farmers_market' && activeCategoryMeta?.id === 'consumable_boosting' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-start">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 items-start">
             {(() => {
               const pondKey = 'pond_water';
               const owned = qtyByItemId.get(ITEM_IDS.POND_WATER) ?? 0;
               const selectedQty = getProductQty('farmers_market', pondKey, 100);
               const preview = computePurchasePreview(15, selectedQty, alterbits, 100);
               return (
-                <ExpandableProductCard
+                <StoreProductCard
                   key="pond_water"
+                  storeId="farmers_market"
+                  categoryPalette={CATEGORY_PIXEL_PALETTES.consumable_boosting}
                   testId="market-pond-water"
                   expanded={expandedProductKey === pondKey}
                   onToggleExpand={() => toggleProductExpanded(pondKey)}
@@ -1180,7 +923,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                   ownedBadge={`×${owned}`}
                 >
                   <>
-                    <p className="text-[11px] leading-relaxed text-[#cfe7ff]/85">
+                    <p className="text-xs leading-relaxed text-[#cfe7ff]/85">
                       Clear spring water for building Private World ponds. Deeper pools unlock
                       rarer fish tiers and fill your Watering Can.
                     </p>
@@ -1192,8 +935,8 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                       testIdPrefix="pond-water"
                       onChangeQty={(n) => setProductQty('farmers_market', pondKey, n, 100)}
                     />
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-bold text-[#7dd3fc]">
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-[#7dd3fc]">
                         <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                         <span>{formatHudNumber(preview.totalCost)}</span>
                       </span>
@@ -1205,13 +948,13 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                           onUiClick();
                           onVendorAction({ action: 'buy_pond_water', qty: preview.qty });
                         }}
-                        className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
+                        className={`hub-press-btn min-h-[38px] px-4 rounded-[8px] border-2 font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
                       >
                         {preview.canAfford ? `Buy ×${preview.qty}` : 'Need Digibits'}
                       </button>
                     </div>
                   </>
-                </ExpandableProductCard>
+                </StoreProductCard>
               );
             })()}
             {FERTILIZER_SPECS.map((fert) => {
@@ -1225,8 +968,10 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                 100
               );
               return (
-                <ExpandableProductCard
+                <StoreProductCard
                   key={fert.id}
+                  storeId="farmers_market"
+                  categoryPalette={CATEGORY_PIXEL_PALETTES.consumable_boosting}
                   testId={`market-fertilizer-${fert.id}`}
                   expanded={expandedProductKey === fertKey}
                   onToggleExpand={() => toggleProductExpanded(fertKey)}
@@ -1247,7 +992,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                     </span>
                   }
                 >
-                  <p className="text-xs text-white/75 leading-relaxed">{fert.description}</p>
+                  <p className="text-xs text-white/80 leading-relaxed">{fert.description}</p>
                   <div className="text-[11px] font-mono-num text-white/65">In Bag: {owned}</div>
                   <CustomAmountControls
                     qty={preview.qty}
@@ -1285,12 +1030,12 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                           qty: preview.qty,
                         });
                       }}
-                      className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
+                      className={`hub-press-btn min-h-[38px] px-4 rounded-[8px] border-2 font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
                     >
                       {preview.canAfford ? `Buy ×${preview.qty}` : 'Need Digibits'}
                     </button>
                   </div>
-                </ExpandableProductCard>
+                </StoreProductCard>
               );
             })}
           </div>
@@ -1301,35 +1046,56 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
           activeCategoryMeta.comingSoon ? (
             <div
               data-testid={`marketplace-category-coming-soon-${activeCategoryMeta.id}`}
-              className={`max-w-lg mx-auto mt-6 rounded-[16px] border p-6 text-center flex flex-col items-center gap-3 ${theme.cardBg} ${theme.cardBorder}`}
+              style={{
+                borderColor: CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].rim,
+                background: `linear-gradient(180deg, ${CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].bgTop} 0%, ${CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].bgBot} 100%)`,
+                boxShadow: `0 0 0 2px ${CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].outer}`,
+              }}
+              className="relative max-w-lg mx-auto mt-6 rounded-[14px] border-2 p-6 text-center flex flex-col items-center gap-3.5 overflow-hidden"
             >
-              <div
-                className={`w-14 h-14 rounded-[12px] border flex items-center justify-center ${theme.slotBg}`}
+              <PixelCornerRivetsSvg
+                palette={CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id]}
+                inset="1.5"
+              />
+              <PixelIconPedestal
+                palette={CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id]}
+                sizeClass="w-14 h-14"
               >
-                <Clock className="w-6 h-6 text-sky-300" />
-              </div>
-              <div className="font-pixel text-sm sm:text-base text-white">
-                {activeCategoryMeta.title}
-              </div>
-              <p className="text-xs text-white/70 leading-relaxed max-w-sm">
+                <Clock
+                  className="w-6 h-6"
+                  style={{ color: CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].accent }}
+                />
+              </PixelIconPedestal>
+              <PixelOutlinedText
+                text={activeCategoryMeta.title}
+                palette={CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].text}
+                outlineColor={CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id].outer}
+                scale={2}
+                letterGap={1}
+                align="center"
+                className="h-[18px] w-auto"
+              />
+              <p className="text-xs text-white/75 leading-relaxed max-w-sm">
                 Coming Soon — dedicated crafting and processing workstations are in development for
                 a future World &amp; Construction update.
               </p>
               <button
                 type="button"
                 onClick={exitCategoryToStoreHome}
-                className={`hub-press-btn min-h-[40px] mt-1 px-4 rounded-[9px] border font-pixel text-xs inline-flex items-center gap-1.5 cursor-pointer ${theme.buyBtn}`}
+                className={`hub-press-btn min-h-[40px] mt-1 px-4 rounded-[8px] border-2 font-pixel text-xs inline-flex items-center gap-1.5 cursor-pointer ${theme.buyBtn}`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to Categories</span>
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-start">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 items-start">
               {getListingsForMarketplaceCategory(allListings, activeCategoryMeta.id).map(
                 (listing) => (
                   <GemListingProductCard
                     key={listing.id}
+                    storeId="world_construction"
+                    categoryPalette={CATEGORY_PIXEL_PALETTES[activeCategoryMeta.id]}
                     listing={listing}
                     gems={gems}
                     qty={getProductQty('world_construction', listing.id, 99)}
@@ -1345,56 +1111,58 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
           )
         )}
 
-        {/* ======================== 3. SPECIAL WARDROBE (DIRECT SINGLE GEMS CATALOG) ======================== */}
+        {/* ======================== 3. SPECIAL WARDROBE (ATELIER SHOWCASE GALLERY) ======================== */}
         {selectedStore === 'special_wardrobe' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 items-start">
-            {/* +5 Backpack Slots */}
-            <ExpandableProductCard
-              testId="market-backpack-expansion"
-              expanded={expandedProductKey === 'backpack_expansion'}
-              onToggleExpand={() => toggleProductExpanded('backpack_expansion')}
-              theme={theme}
-              name="+5 Backpack Slots"
-              icon={<Backpack className="w-7 h-7 text-amber-300" />}
-              unitPriceNode={
-                backpackAtMax ? (
-                  <span className="font-mono-num text-[11px] font-bold text-emerald-300">
-                    Maxed
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 font-mono-num tabular-nums text-[11px] font-bold text-[#fca5a5]">
+          <div className="max-w-5xl mx-auto space-y-4">
+            {/* Featured Royal Atelier Trunk Banner for +5 Backpack Slots */}
+            <div
+              data-testid="market-backpack-expansion"
+              aria-expanded={expandedProductKey === 'backpack_expansion'}
+              style={{
+                borderColor: storePalette.rim,
+                background: 'linear-gradient(135deg, #3a1f0b 0%, #241206 55%, #160a04 100%)',
+                boxShadow:
+                  '0 0 0 2px #0a0402, 0 8px 24px rgba(0,0,0,0.6), inset 0 1px 0 rgba(254,240,138,0.4)',
+              }}
+              className="relative rounded-[12px] border-2 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 overflow-hidden"
+            >
+              <PixelCornerRivetsSvg palette={storePalette} inset="1" />
+
+              <div className="relative z-10 flex items-center gap-3.5 min-w-0 flex-1">
+                <PixelIconPedestal palette={storePalette} sizeClass="w-14 h-14">
+                  <Backpack className="w-7 h-7 text-amber-300" />
+                </PixelIconPedestal>
+                <div className="min-w-0 flex-1">
+                  <span className="sr-only">+5 Backpack Slots</span>
+                  <PixelOutlinedText
+                    text="+5 Backpack Slots"
+                    palette={storePalette.text}
+                    outlineColor={storePalette.outer}
+                    scale={2}
+                    letterGap={1}
+                    className="h-[15px] sm:h-[18px] w-auto"
+                  />
+                  <p className="text-xs text-amber-100/75 mt-1">
+                    Capacity: <span className="font-mono-num font-bold text-white">{usedBackpackSlots} / {maxInventorySlots}</span> slots (Max 60)
+                  </p>
+                  <div className="mt-1.5 h-2 w-full max-w-[240px] rounded-[3px] bg-black/60 border border-amber-500/45 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-200 transition-[width] duration-300"
+                      style={{ width: `${backpackPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative z-10 flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+                {!backpackAtMax ? (
+                  <span className="inline-flex items-center gap-1 font-mono-num tabular-nums text-xs font-bold text-[#fca5a5]">
                     <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>{formatHudNumber(backpackUpgradeCost)}</span>
                   </span>
-                )
-              }
-            >
-              <p className="text-xs text-white/75 leading-relaxed">
-                Permanently expand standard Backpack storage by +5 slots (up to 60 slots).
-              </p>
-              <div className="text-[11px] font-mono-num text-white/70">
-                Capacity: {usedBackpackSlots} / {maxInventorySlots} slots
-              </div>
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <div className="font-mono-num tabular-nums">
-                  {!backpackAtMax && (
-                    <>
-                      <div className="inline-flex items-center gap-1 text-xs font-bold text-[#fca5a5]">
-                        <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>{formatHudNumber(backpackPreview.totalCost)}</span>
-                      </div>
-                      <div
-                        className={`text-[10.5px] ${
-                          backpackPreview.canAfford ? 'text-emerald-300/90' : 'text-rose-300'
-                        }`}
-                      >
-                        {backpackPreview.canAfford
-                          ? `After: ${formatHudNumber(backpackPreview.remainingBalance)}`
-                          : `Short ${formatHudNumber(Math.abs(backpackPreview.remainingBalance))}`}
-                      </div>
-                    </>
-                  )}
-                </div>
+                ) : (
+                  <span className="font-mono-num text-xs font-bold text-emerald-300">Maxed</span>
+                )}
                 <button
                   type="button"
                   data-testid="market-buy-backpack-expansion"
@@ -1403,7 +1171,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                     onUiClick();
                     onUpgradeInventorySlots();
                   }}
-                  className={`hub-press-btn min-h-[38px] px-4 rounded-[9px] border font-pixel text-[11px] cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
+                  className={`hub-press-btn min-h-[40px] px-4 rounded-[8px] border-2 font-pixel text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-40 ${theme.buyBtn}`}
                 >
                   {backpackAtMax
                     ? 'Maxed'
@@ -1412,22 +1180,26 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                       : 'Need Gems'}
                 </button>
               </div>
-            </ExpandableProductCard>
+            </div>
 
-            {/* All Special Wardrobe Wearables */}
-            {specialWardrobeListings.map((listing) => (
-              <GemListingProductCard
-                key={listing.id}
-                listing={listing}
-                gems={gems}
-                qty={getProductQty('special_wardrobe', listing.id, 99)}
-                expanded={expandedProductKey === listing.id}
-                theme={theme}
-                onToggleExpand={() => toggleProductExpanded(listing.id)}
-                onChangeQty={(n) => setProductQty('special_wardrobe', listing.id, n, 99)}
-                onBuy={handleBuyListing}
-              />
-            ))}
+            {/* Velvet Portrait Pedestal Gallery Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 items-start">
+              {specialWardrobeListings.map((listing) => (
+                <GemListingProductCard
+                  key={listing.id}
+                  storeId="special_wardrobe"
+                  categoryPalette={storePalette}
+                  listing={listing}
+                  gems={gems}
+                  qty={getProductQty('special_wardrobe', listing.id, 99)}
+                  expanded={expandedProductKey === listing.id}
+                  theme={theme}
+                  onToggleExpand={() => toggleProductExpanded(listing.id)}
+                  onChangeQty={(n) => setProductQty('special_wardrobe', listing.id, n, 99)}
+                  onBuy={handleBuyListing}
+                />
+              ))}
+            </div>
           </div>
         )}
       </div>

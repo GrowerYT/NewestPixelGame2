@@ -1,0 +1,200 @@
+
+
+/* ============================================================================
+   ALTERIA SINGLE-RULE DESIGN SYSTEM:
+   DEEP COSMIC SLATE & FROSTED AETHER GLASS
+   60% Deep Cosmic Slate | 30% Frosted Aether Glass & Chrome | 10% Aether Accents
+   ============================================================================ */
+:root {
+  --alteria-bg: #070e1e;
+  --alteria-hull-top: rgba(13, 24, 48, 0.91);
+  --alteria-hull-bottom: rgba(8, 16, 34, 0.95);
+  --alteria-header-top: rgba(21, 38, 72, 0.94);
+  --alteria-header-bottom: rgba(14, 27, 54, 0.92);
+  --alteria-well: rgba(6, 12, 26, 0.78);
+  --alteria-well-hover: rgba(16, 32, 62, 0.88);
+  --alteria-border: #36628f;
+  --alteria-border-subtle: rgba(96, 152, 206, 0.34);
+  --alteria-border-bright: #5aa3dc;
+  --alteria-frost-specular: rgba(210, 238, 255, 0.24);
+  --alteria-fg: #ecf6ff;
+  --alteria-fg-muted: #96b7d8;
+  --alteria-accent-cyan: #38bdf8;
+  --alteria-accent-emerald: #34d399;
+  --alteria-accent-gold: #f5b942;
+  --alteria-accent-teal: #2dd4bf;
+  --alteria-accent-violet: #a78bfa;
+  --alteria-accent-coral: #f87171;
+  --alteria-close-top: #dc2626;
+  --alteria-close-bottom: #991b1b;
+  --alteria-close-border: #fca5a5;
+  --alteria-font-display: "Pixelify Sans", "Plus Jakarta Sans", system-ui, sans-serif;
+  --alteria-font-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --alteria-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--alteria-bg);
+    color: var(--alteria-fg);
+    font-family: var(--alteria-font-ui);
+    letter-spacing: 0.01em;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: manipulation;
+  }
+
+  .overflow-y-auto,
+  .overflow-y-scroll {
+    touch-action: pan-y;
+  }
+
+  .overflow-x-auto {
+    touch-action: pan-x;
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="radio"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="switch"]:focus-visible,
+  [role="radio"]:focus-visible {
+    outline: 2px solid var(--alteria-accent-cyan);
+    outline-offset: 2px;
+  }
+}
+
+/* Mobile-first utility: clean hidden scrollbars for horizontal touch filter strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Mobile-friendly expanded tap hit target without altering visual box dimensions */
+@media (pointer: coarse) {
+  .touch-hit-expand {
+    position: relative;
+  }
+
+  .touch-hit-expand::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+/* Crisp pixel-art framing with zero GPU backdrop-blur over live Canvas2D */
+@media (max-width: 768px), (pointer: coarse) {
+  .pixel-slot,
+  .hud-touch-arrow-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+.font-pixel {
+  font-family: var(--alteria-font-display);
+  letter-spacing: 0.03em;
+}
+
+.font-mono-num {
+  font-family: var(--alteria-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Unified Cosmic Aether Semantic Typography Roles (2+1 System) */
+.alteria-type-display {
+  font-family: var(--alteria-font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  text-shadow: 0 2px 6px rgba(4, 9, 20, 0.85);
+}
+
+.alteria-type-heading {
+  font-family: var(--alteria-font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  text-shadow: 0 1px 2px rgba(4, 9, 20, 0.85);
+}
+
+.alteria-type-control {
+  font-family: var(--alteria-font-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+}
+
+.alteria-type-body {
+  font-family: var(--alteria-font-ui);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+}
+
+.alteria-type-numeric {
+  font-family: var(--alteria-font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.pixelated {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Unified Cosmic Aether Typography Treatments */
+.ui-text-shadow {
+  text-shadow: 0 1px 2px rgba(4, 9, 20, 0.85);
+}
+
+.ui-text-glow {
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.32);
+}
+
+.ui-pixel-heading {
+  font-family: "Pixelify Sans", monospace;
+  color: var(--alteria-fg);
+  text-shadow: 0 1px 2px rgba(4, 9, 20, 0.9);
+}
+

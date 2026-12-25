@@ -50,10 +50,54 @@ import {
   type GameConfig,
 } from './config.ts';
 import { ensureFluidArrays, type FluidDelta } from './fluids.ts';
-type FishingPhase = 'IDLE_READY' | 'WAITING' | 'STRIKE_WINDOW' | 'REELING' | 'DAZE_REELER' | 'LAND_READY';
-type FishSizeTier = 'tiny' | 'small' | 'normal' | 'large' | 'huge' | 'trophy';
-const FISHING_CAST_MAX_RANGE_TILES = 2;
-function computeAutoFloaterDepth(_a: number, _b: number, _c: number): number { return 1; }
+import {
+  FISH_ARCHIVE_PLACEMENT_RADIUS,
+  FISHING_CAST_MAX_RANGE_TILES,
+  MAX_PARTICLES,
+  MAX_POPUPS,
+  PLACE_ANIM_DURATION,
+  PLACE_COOLDOWN,
+  PUNCH_ANIM_DURATION,
+  EMISSIVE_FILL_STYLES,
+  canPlaceWorldCoreFishArchive,
+  computeAutoFloaterDepth,
+  drawPlantedTree as drawPlantedTreeHelper,
+  drawWrenchBadge as drawWrenchBadgeHelper,
+  getRodProfile,
+  isBaitItem,
+  isFishItem,
+  isSystemWorld,
+  isWithinFishingCastRange,
+  measureWaterColumnDepth,
+  type EngineCallbacks,
+  type FishingPhase,
+  type FishSizeTier,
+  type Particle,
+  type ParticleShape,
+  type TileAnim,
+  type TileCrackVisual,
+  type TileInspectInfo,
+  type WorldPopup,
+} from './engine/engineHelpers.ts';
+import {
+  spawnDust as spawnDustHelper,
+  spawnPlus as spawnPlusHelper,
+  spawnPopup as spawnPopupHelper,
+  spawnRing as spawnRingHelper,
+  spawnShards as spawnShardsHelper,
+  spawnSparks as spawnSparksHelper,
+  type ParticleHost,
+} from './engine/particleEffects.ts';
+import {
+  renderDynamicLightingAndPostFx as renderDynamicLightingAndPostFxHelper,
+  type PostFxHost,
+} from './engine/postFxPass.ts';
+import {
+  drawTileWithSeamlessEdges as drawTileWithSeamlessEdgesHelper,
+  paintTileToContext as paintTileToContextHelper,
+  type TileRenderHost,
+} from './engine/tileRenderer.ts';
+export type { EngineCallbacks, SmartContextAction, TileInspectInfo };
 import { getFishVisualScale } from './fishing.ts';
 import { isBaitOrLureItem } from './rules.ts';
 import {
@@ -65,50 +109,7 @@ import {
 } from './pondCatalog.ts';
 import { measurePondInfo } from './fluids.ts';
 
-function getRodProfile(itemId: number, _sys?: unknown): { name: string; maxDepth: number; castRangeTiles: number } | null {
-  const spec = getPondRodSpec(itemId);
-  if (!spec) return null;
-  return { name: spec.name, maxDepth: 3, castRangeTiles: spec.castRangeTiles };
-}
 
-function isBaitItem(itemId?: number | null): boolean {
-  return isBaitOrLureItem(itemId);
-}
-function isFishItem(itemId?: number | null): boolean {
-  return isPondFishItemId(itemId ?? 0);
-}
-function isWithinFishingCastRange(body: PlayerBody, tx: number, ty: number, range: number): boolean {
-  const px = body.x + PLAYER_WIDTH * 0.5;
-  const py = body.y + PLAYER_HEIGHT * 0.5;
-  const cx = (tx + 0.5) * TILE_SIZE;
-  const cy = (ty + 0.5) * TILE_SIZE;
-  const maxDist = range * TILE_SIZE;
-  const dx = cx - px;
-  const dy = cy - py;
-  return dx * dx + dy * dy <= maxDist * maxDist;
-}
-function measureWaterColumnDepth(world: WorldState, tx: number, ty: number): { isWaterSurface: boolean; fluidType: number; waterColumnTiles: number; poolDepth: number } {
-  const w = world.width || 100;
-  const h = world.height || 60;
-  if (tx < 0 || tx >= w || ty < 0 || ty >= h) {
-    return { isWaterSurface: false, fluidType: 0, waterColumnTiles: 0, poolDepth: 0 };
-  }
-  if (world.fg[ty * w + tx] !== ITEM_IDS.POND_WATER) {
-    return { isWaterSurface: false, fluidType: 0, waterColumnTiles: 0, poolDepth: 0 };
-  }
-  const aboveIsWater = ty > 0 && world.fg[(ty - 1) * w + tx] === ITEM_IDS.POND_WATER;
-  if (aboveIsWater) {
-    return { isWaterSurface: false, fluidType: 1, waterColumnTiles: 0, poolDepth: 0 };
-  }
-  const pondInfo = measurePondInfo(world, tx, ty);
-  const poolDepth = pondInfo.tier === 'grotto' ? 3 : pondInfo.tier === 'deep' ? 2 : 1;
-  return {
-    isWaterSurface: true,
-    fluidType: 1,
-    waterColumnTiles: pondInfo.depth,
-    poolDepth,
-  };
-}
 import {
   clampAirJumpsForEquipment,
   createPlayerBody,
@@ -140,6 +141,8 @@ import {
   type CrackTransform,
 } from './crackTextures.ts';
 import {
+  getAnnouncementsBoardWorldSprite,
+  getGatewayPanelWorldSprite,
   getPixobyteDigichangeSprite,
   getRiftTerminalSprite,
   getTackleBoxReadySprite,
@@ -184,13 +187,7 @@ import {
   worldHeight,
   worldWidth,
 } from './rules.ts';
-const FISH_ARCHIVE_PLACEMENT_RADIUS = 5;
-function isSystemWorld(name?: string | null): boolean {
-  return Boolean(name && name.trim().toUpperCase() === 'NEXUS');
-}
-function canPlaceWorldCoreFishArchive(_w: unknown, _tx: number, _ty: number): { ok: boolean; reason?: string } {
-  return { ok: false, reason: 'Fish Archive is disabled in solo mode.' };
-}
+
 import {
   generateWorld,
   normalizeMannequinSlots,
@@ -233,7 +230,7 @@ import {
 import { LightingEngine } from './lighting/lightingEngine.ts';
 import { getBiomeLightingTint, isEmissiveTile, getTileLightEmission } from './lighting/lightCatalog.ts';
 
-const EMISSIVE_FILL_STYLES = new WeakMap<object, string>();
+
 import {
   loadVisualSettings,
   saveVisualSettings,
@@ -277,6 +274,7 @@ import {
   buildTileRegistryContext,
   detectRegistrySmartContext,
   isRegistrySpecialBlock,
+  resolvePlazaLandmarkAnchor,
   shouldInspectOnBlockedBreak,
   shouldSmartInteractOnTap,
   type SmartContextAction,
@@ -288,145 +286,13 @@ import {
   isInHomeworldBuildArea,
   type HomeworldReservoirState,
 } from './homeworld.ts';
+import {
+  getActiveGatewayState,
+  hexToRgbTuple,
+  type ActiveGatewayRecord,
+} from './gatewayCatalog.ts';
+import { hasUnreadAnnouncements } from './gameAnnouncements.ts';
 
-type ParticleShape = 'shard' | 'spark' | 'ring' | 'dust' | 'plus';
-
-interface Particle {
-  active: boolean;
-  shape: ParticleShape;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  size: number;
-  endSize: number;
-  gravity: number;
-  drag: number;
-  rot: number;
-  vRot: number;
-  color: string;
-  accentColor: string;
-}
-
-interface TileAnim {
-  kind: 'hit' | 'place';
-  startedAt: number;
-  durationMs: number;
-  dirX: number;
-  dirY: number;
-  itemId: number;
-}
-
-interface WorldPopup {
-  x: number;
-  y: number;
-  vy: number;
-  text: string;
-  color: string;
-  life: number;
-  maxLife: number;
-}
-
-interface TileCrackVisual {
-  hits: number;
-  maxHits: number;
-  expiresAt: number;
-  /** Item being damaged (fg, plant seed, or bg) — orientation re-locks if it changes */
-  targetId: number;
-  material: CrackMaterial;
-  /** Orientation locked on the first hit so fractures grow in place */
-  transform: CrackTransform;
-  /** Sprite whose silhouette clips the crack; null for animated plants (unmasked) */
-  maskItemId: number | null;
-}
-
-export interface TileInspectInfo {
-  tx: number;
-  ty: number;
-  fgId: number;
-  fgName: string;
-  bgName: string;
-  plantInfo?: string;
-  lockInfo?: string;
-  worldLock?: WorldLockRecord | null;
-  areaLock?: AreaLockRecord | null;
-  shareLock?: ShareLockRecord | null;
-  isLandlord?: boolean;
-  isGreensVendor?: boolean;
-  isRiftTerminal?: boolean;
-  isWorldCore?: boolean;
-  isWaterReservoir?: boolean;
-  isHomeworldV2?: boolean;
-  reservoir?: HomeworldReservoirState | null;
-  vendingMachine?: VendingMachineRecord | null;
-  furnace?: FurnaceRecord | null;
-  oreCrusher?: OreCrusherRecord | null;
-  bfgCollector?: BfgCollectorRecord | null;
-  isExchangeTerminal?: boolean;
-  isPixobyteDigichange?: boolean;
-  isScenicModulator?: boolean;
-  sceneryTheme?: WorldSceneryTheme;
-  preselectedOrbItemId?: number | null;
-  signText?: string | null;
-  matteragenEngine?: MatteragenRecord | null;
-  atmMachine?: AtmMachineRecord | null;
-  vaultbox?: VaultboxRecord | null;
-  displayBlock?: DisplayBlockRecord | null;
-  guestbook?: GuestbookRecord | null;
-  fishArchive?: FishArchiveRecord | null;
-  mannequin?: MannequinRecord | null;
-  bgId?: number;
-  isDoor?: boolean;
-  isNexusDoor?: boolean;
-  doorMode?: 'use' | 'edit';
-  canEditDoor?: boolean;
-  canEditSign?: boolean;
-  doorLink?: DoorLinkRecord | null;
-}
-
-export type { SmartContextAction };
-
-export interface EngineCallbacks {
-  onMoveSync?: (state: {
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    facing: 1 | -1;
-    grounded: boolean;
-    punching: boolean;
-    placing?: boolean;
-  }) => void;
-  onPunchTile?: (tx: number, ty: number, toolItemId?: number, adminEdit?: boolean) => void;
-  onPlaceTile?: (tx: number, ty: number, itemId: number, adminEdit?: boolean) => void;
-  onPlowTile?: (tx: number, ty: number, adminEdit?: boolean) => void;
-  onPickupDrop?: (dropId: string, x?: number, y?: number) => void;
-  onInspectTile?: (info: TileInspectInfo | null) => void;
-  onCoordsChange?: (tx: number, ty: number) => void;
-  onCastFishing?: (tx: number, ty: number, rodItemId: number, baitItemId: number | null, inHotspot?: boolean) => void;
-  onFishingEarlyCancel?: () => void;
-  onFishingActionPress?: () => void;
-  onUseConsumable?: (itemId: number, tx?: number, ty?: number) => void;
-  onApplyShifterOrb?: (tx: number, ty: number, orbItemId: number) => void;
-  onHazardHit?: (hazard: 'acid' | 'spikes') => void;
-  onUseDoor?: (tx: number, ty: number) => void;
-  onUseEntrancePortal?: () => void;
-  onPlaceWorldCoreVaultbox?: (tx: number, ty: number) => void;
-  onPlaceWorldCoreFishArchive?: (tx: number, ty: number) => void;
-  onRelocateMatteragen?: (srcTx: number, srcTy: number, dstTx: number, dstTy: number) => void;
-  onInspectPlayer?: (playerId: string) => void;
-  onSystemNotice?: (text: string, tone: 'info' | 'gold' | 'emerald' | 'ruby') => void;
-  onContextActionChange?: (action: SmartContextAction | null) => void;
-  onFrameMetrics?: (metrics: FrameMetrics) => void;
-}
-
-const MAX_PARTICLES = 280;
-const MAX_POPUPS = 24;
-const PUNCH_ANIM_DURATION = 0.28;
-const PLACE_ANIM_DURATION = 0.24;
-const PLACE_COOLDOWN = 0.24;
 
 export class BlockgroveEngine {
   private container: HTMLElement;
@@ -1301,6 +1167,7 @@ export class BlockgroveEngine {
     coreTokens?: number;
     worldLevel?: number;
     worldXp?: number;
+    activeGateway?: ActiveGatewayRecord | null;
     revision?: number;
   }) {
     if (typeof patch.revision === 'number' && patch.revision > (this.world.revision ?? 0)) {
@@ -1322,6 +1189,9 @@ export class BlockgroveEngine {
     if (typeof patch.coreTokens === 'number') this.world.coreTokens = patch.coreTokens;
     if (typeof patch.worldLevel === 'number') this.world.worldLevel = patch.worldLevel;
     if (typeof patch.worldXp === 'number') this.world.worldXp = patch.worldXp;
+    if (patch.activeGateway !== undefined) {
+      this.world.activeGateway = patch.activeGateway ? { ...patch.activeGateway } : null;
+    }
   }
 
   public getPlayerZoomScale(): number {
@@ -1794,272 +1664,25 @@ export class BlockgroveEngine {
     clearSeamEdges = false,
     variant = 0
   ) {
-    if (!connectTop && !connectRight && !connectBottom && !connectLeft) {
-      sharedTileAtlas.drawTile(targetCtx, itemId, px, py, TILE_SIZE, getTileSpriteVariant, variant);
-      return;
-    }
-
-    const useSeamlessSprite = !hasLiveTextureOverride(itemId) && !(itemId >= 1200 && itemId <= 1224);
-    if (useSeamlessSprite) {
-      const interiorId = itemId === ITEM_IDS.GP_GRASS && connectTop ? ITEM_IDS.GP_DIRT : itemId;
-      const edgePx = TILE_SIZE === 60 ? 4 : Math.max(2, Math.round(TILE_SIZE * 0.067));
-      let ctx = targetCtx;
-      let drawX = px;
-      let drawY = py;
-      if (clearSeamEdges && typeof document !== 'undefined') {
-        if (!this.seamScratchCanvas) {
-          this.seamScratchCanvas = document.createElement('canvas');
-          this.seamScratchCanvas.width = TILE_SIZE;
-          this.seamScratchCanvas.height = TILE_SIZE;
-        }
-        const sCtx = this.seamScratchCanvas.getContext('2d');
-        if (sCtx) {
-          sCtx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
-          sCtx.imageSmoothingEnabled = false;
-          ctx = sCtx;
-          drawX = 0;
-          drawY = 0;
-        }
-      }
-
-      // 1. Paint full borderless interior so connected seams have ZERO outline/bevel/grid lines
-      sharedTileAtlas.drawTile(
-        ctx,
-        interiorId,
-        drawX,
-        drawY,
-        TILE_SIZE,
-        getTileSpriteSeamless,
-        variant,
-        true
-      );
-
-      // 2. Stamp crisp outer bevel/outline cap ONLY on exposed (unconnected) edges & exposed corners.
-      // Where an exposed edge meets a connected perpendicular edge, sample the adjacent non-corner
-      // strip of the framed edge cap so vertical/horizontal corner outlines never stamp dots on seams.
-      if (!connectTop || !connectRight || !connectBottom || !connectLeft) {
-        const framed = getTileSprite(interiorId);
-        const fsw = framed.width;
-        const fsh = framed.height;
-        const fBorder = fsw === 60 ? 4 : Math.max(2, Math.round(fsw * 0.067));
-        const sampleSpan = Math.min(fBorder, Math.max(2, Math.floor((fsw - fBorder * 2) * 0.5)));
-
-        const midDstX = edgePx;
-        const midDstW = Math.max(1, TILE_SIZE - edgePx * 2);
-        const midSrcX = fBorder;
-        const midSrcW = Math.max(1, fsw - fBorder * 2);
-
-        const midDstY = edgePx;
-        const midDstH = Math.max(1, TILE_SIZE - edgePx * 2);
-        const midSrcY = fBorder;
-        const midSrcH = Math.max(1, fsh - fBorder * 2);
-
-        if (!connectTop) {
-          ctx.drawImage(framed, midSrcX, 0, midSrcW, fBorder, drawX + midDstX, drawY, midDstW, edgePx);
-          if (connectLeft) {
-            ctx.drawImage(framed, midSrcX, 0, sampleSpan, fBorder, drawX, drawY, edgePx, edgePx);
-          }
-          if (connectRight) {
-            ctx.drawImage(framed, fsw - fBorder - sampleSpan, 0, sampleSpan, fBorder, drawX + TILE_SIZE - edgePx, drawY, edgePx, edgePx);
-          }
-        }
-        if (!connectBottom) {
-          ctx.drawImage(framed, midSrcX, fsh - fBorder, midSrcW, fBorder, drawX + midDstX, drawY + TILE_SIZE - edgePx, midDstW, edgePx);
-          if (connectLeft) {
-            ctx.drawImage(framed, midSrcX, fsh - fBorder, sampleSpan, fBorder, drawX, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-          }
-          if (connectRight) {
-            ctx.drawImage(framed, fsw - fBorder - sampleSpan, fsh - fBorder, sampleSpan, fBorder, drawX + TILE_SIZE - edgePx, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-          }
-        }
-        if (!connectLeft) {
-          if (clearSeamEdges) ctx.clearRect(drawX, drawY + midDstY, edgePx, midDstH);
-          ctx.drawImage(framed, 0, midSrcY, fBorder, midSrcH, drawX, drawY + midDstY, edgePx, midDstH);
-          if (connectTop) {
-            ctx.drawImage(framed, 0, midSrcY, fBorder, sampleSpan, drawX, drawY, edgePx, edgePx);
-          }
-          if (connectBottom) {
-            ctx.drawImage(framed, 0, fsh - fBorder - sampleSpan, fBorder, sampleSpan, drawX, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-          }
-        }
-        if (!connectRight) {
-          if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, drawY + midDstY, edgePx, midDstH);
-          ctx.drawImage(framed, fsw - fBorder, midSrcY, fBorder, midSrcH, drawX + TILE_SIZE - edgePx, drawY + midDstY, edgePx, midDstH);
-          if (connectTop) {
-            ctx.drawImage(framed, fsw - fBorder, midSrcY, fBorder, sampleSpan, drawX + TILE_SIZE - edgePx, drawY, edgePx, edgePx);
-          }
-          if (connectBottom) {
-            ctx.drawImage(framed, fsw - fBorder, fsh - fBorder - sampleSpan, fBorder, sampleSpan, drawX + TILE_SIZE - edgePx, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-          }
-        }
-
-        // Outer corner caps strictly where BOTH adjacent cardinal edges are exposed
-        if (!connectTop && !connectLeft) {
-          ctx.drawImage(framed, 0, 0, fBorder, fBorder, drawX, drawY, edgePx, edgePx);
-        }
-        if (!connectTop && !connectRight) {
-          ctx.drawImage(framed, fsw - fBorder, 0, fBorder, fBorder, drawX + TILE_SIZE - edgePx, drawY, edgePx, edgePx);
-        }
-        if (!connectBottom && !connectLeft) {
-          ctx.drawImage(framed, 0, fsh - fBorder, fBorder, fBorder, drawX, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-        }
-        if (!connectBottom && !connectRight) {
-          ctx.drawImage(framed, fsw - fBorder, fsh - fBorder, fBorder, fBorder, drawX + TILE_SIZE - edgePx, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-        }
-      }
-
-      if (ctx !== targetCtx && this.seamScratchCanvas) {
-        targetCtx.drawImage(this.seamScratchCanvas, px, py, TILE_SIZE, TILE_SIZE);
-      }
-      return;
-    }
-
-    const src = getTileSpriteVariant(itemId, variant);
-    const sw = src.width;
-    const sh = src.height;
-    if (sw < 12 || sh < 12) {
-      sharedTileAtlas.drawTile(targetCtx, itemId, px, py, TILE_SIZE, getTileSpriteVariant, variant);
-      return;
-    }
-
-    // When clearSeamEdges is true (e.g. transparent horizontal platforms), composite on an
-    // isolated 60x60 scratch canvas so clearing the 5px seam border NEVER erases the
-    // background wall already painted onto targetCtx underneath!
-    let ctx = targetCtx;
-    let drawX = px;
-    let drawY = py;
-    if (clearSeamEdges && typeof document !== 'undefined') {
-      if (!this.seamScratchCanvas) {
-        this.seamScratchCanvas = document.createElement('canvas');
-        this.seamScratchCanvas.width = TILE_SIZE;
-        this.seamScratchCanvas.height = TILE_SIZE;
-      }
-      const sCtx = this.seamScratchCanvas.getContext('2d');
-      if (sCtx) {
-        sCtx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
-        sCtx.imageSmoothingEnabled = false;
-        ctx = sCtx;
-        drawX = 0;
-        drawY = 0;
-      }
-    }
-
-    sharedTileAtlas.drawTile(ctx, itemId, drawX, drawY, TILE_SIZE, getTileSpriteVariant, variant);
-
-    // Sample the clean interior strip directly adjacent to the tile's outer 2-texel border (4px on 60x60 tiles)
-    const borderSrc = sw === 60 ? 4 : Math.max(3, Math.round(sw * 0.085));
-    const edgePx = TILE_SIZE === 60 ? 4 : Math.max(3, Math.round(TILE_SIZE * 0.085));
-    const padL = connectLeft ? 0 : edgePx;
-    const padR = connectRight ? 0 : edgePx;
-    const padT = connectTop ? 0 : edgePx;
-    const padB = connectBottom ? 0 : edgePx;
-
-    if (connectTop) {
-      const srcX = connectLeft ? 0 : borderSrc;
-      const srcW = Math.max(1, sw - (connectLeft ? 0 : borderSrc) - (connectRight ? 0 : borderSrc));
-      const dstW = Math.max(1, TILE_SIZE - padL - padR);
-      if (clearSeamEdges) ctx.clearRect(drawX + padL, drawY, dstW, edgePx);
-      ctx.drawImage(src, srcX, borderSrc, srcW, borderSrc, drawX + padL, drawY, dstW, edgePx);
-    }
-    if (connectBottom) {
-      const srcX = connectLeft ? 0 : borderSrc;
-      const srcW = Math.max(1, sw - (connectLeft ? 0 : borderSrc) - (connectRight ? 0 : borderSrc));
-      const dstW = Math.max(1, TILE_SIZE - padL - padR);
-      if (clearSeamEdges) ctx.clearRect(drawX + padL, drawY + TILE_SIZE - edgePx, dstW, edgePx);
-      ctx.drawImage(
-        src,
-        srcX,
-        sh - borderSrc * 2,
-        srcW,
-        borderSrc,
-        drawX + padL,
-        drawY + TILE_SIZE - edgePx,
-        dstW,
-        edgePx
-      );
-    }
-    if (connectLeft) {
-      const srcY = clearSeamEdges || connectTop ? 0 : borderSrc;
-      const srcH = clearSeamEdges
-        ? sh
-        : Math.max(1, sh - (connectTop ? 0 : borderSrc) - (connectBottom ? 0 : borderSrc));
-      const dstY = clearSeamEdges ? drawY : drawY + padT;
-      const dstH = clearSeamEdges ? TILE_SIZE : Math.max(1, TILE_SIZE - padT - padB);
-      if (clearSeamEdges) ctx.clearRect(drawX, dstY, edgePx, dstH);
-      ctx.drawImage(src, borderSrc, srcY, borderSrc, srcH, drawX, dstY, edgePx, dstH);
-    }
-    if (connectRight) {
-      const srcY = clearSeamEdges || connectTop ? 0 : borderSrc;
-      const srcH = clearSeamEdges
-        ? sh
-        : Math.max(1, sh - (connectTop ? 0 : borderSrc) - (connectBottom ? 0 : borderSrc));
-      const dstY = clearSeamEdges ? drawY : drawY + padT;
-      const dstH = clearSeamEdges ? TILE_SIZE : Math.max(1, TILE_SIZE - padT - padB);
-      if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, dstY, edgePx, dstH);
-      ctx.drawImage(
-        src,
-        sw - borderSrc * 2,
-        srcY,
-        borderSrc,
-        srcH,
-        drawX + TILE_SIZE - edgePx,
-        dstY,
-        edgePx,
-        dstH
-      );
-    }
-
-    // Fill all 4 shared corners when both adjacent cardinal edges connect so a 4-tile corner intersection never leaves a gap
-    if (connectTop && connectLeft) {
-      if (clearSeamEdges) ctx.clearRect(drawX, drawY, edgePx, edgePx);
-      ctx.drawImage(src, borderSrc, borderSrc, borderSrc, borderSrc, drawX, drawY, edgePx, edgePx);
-    }
-    if (connectTop && connectRight) {
-      if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, drawY, edgePx, edgePx);
-      ctx.drawImage(
-        src,
-        sw - borderSrc * 2,
-        borderSrc,
-        borderSrc,
-        borderSrc,
-        drawX + TILE_SIZE - edgePx,
-        drawY,
-        edgePx,
-        edgePx
-      );
-    }
-    if (connectBottom && connectLeft) {
-      if (clearSeamEdges) ctx.clearRect(drawX, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-      ctx.drawImage(
-        src,
-        borderSrc,
-        sh - borderSrc * 2,
-        borderSrc,
-        borderSrc,
-        drawX,
-        drawY + TILE_SIZE - edgePx,
-        edgePx,
-        edgePx
-      );
-    }
-    if (connectBottom && connectRight) {
-      if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
-      ctx.drawImage(
-        src,
-        sw - borderSrc * 2,
-        sh - borderSrc * 2,
-        borderSrc,
-        borderSrc,
-        drawX + TILE_SIZE - edgePx,
-        drawY + TILE_SIZE - edgePx,
-        edgePx,
-        edgePx
-      );
-    }
-
-    if (ctx !== targetCtx && this.seamScratchCanvas) {
-      targetCtx.drawImage(this.seamScratchCanvas, px, py, TILE_SIZE, TILE_SIZE);
-    }
+    const host: TileRenderHost = {
+      world: this.world,
+      visualSettings: this.visualSettings,
+      seamScratchCanvas: this.seamScratchCanvas,
+    };
+    drawTileWithSeamlessEdgesHelper(
+      host,
+      targetCtx,
+      itemId,
+      px,
+      py,
+      connectTop,
+      connectRight,
+      connectBottom,
+      connectLeft,
+      clearSeamEdges,
+      variant
+    );
+    this.seamScratchCanvas = host.seamScratchCanvas;
   }
 
   private paintTileToContext(
@@ -2069,218 +1692,13 @@ export class BlockgroveEngine {
     px: number,
     py: number
   ) {
-    const w = worldWidth(this.world);
-    const h = worldHeight(this.world);
-    if (tx < 0 || ty < 0 || tx >= w || ty >= h) return;
-    const idx = ty * w + tx;
-    const bgId = this.world.bg[idx];
-    const fgId = this.world.fg[idx];
-    const fgDef = CATALOG[fgId];
-
-    const aboveFg = ty > 0 ? this.world.fg[(ty - 1) * w + tx] : ITEM_IDS.AIR;
-    const belowFg = ty + 1 < h ? this.world.fg[(ty + 1) * w + tx] : ITEM_IDS.BEDROCK;
-    const leftFg = tx > 0 ? this.world.fg[ty * w + (tx - 1)] : ITEM_IDS.AIR;
-    const rightFg = tx + 1 < w ? this.world.fg[ty * w + (tx + 1)] : ITEM_IDS.AIR;
-
-    const aboveSolid = aboveFg !== ITEM_IDS.AIR && CATALOG[aboveFg]?.collision === 'solid';
-    const belowSolid = belowFg !== ITEM_IDS.AIR && CATALOG[belowFg]?.collision === 'solid';
-    const leftSolid = leftFg !== ITEM_IDS.AIR && CATALOG[leftFg]?.collision === 'solid';
-    const rightSolid = rightFg !== ITEM_IDS.AIR && CATALOG[rightFg]?.collision === 'solid';
-    const nwFg = ty > 0 && tx > 0 ? this.world.fg[(ty - 1) * w + (tx - 1)] : ITEM_IDS.AIR;
-    const neFg = ty > 0 && tx + 1 < w ? this.world.fg[(ty - 1) * w + (tx + 1)] : ITEM_IDS.AIR;
-    const swFg = ty + 1 < h && tx > 0 ? this.world.fg[(ty + 1) * w + (tx - 1)] : ITEM_IDS.BEDROCK;
-    const seFg = ty + 1 < h && tx + 1 < w ? this.world.fg[(ty + 1) * w + (tx + 1)] : ITEM_IDS.BEDROCK;
-    const solidMask8 = {
-      n: aboveSolid,
-      s: belowSolid,
-      w: leftSolid,
-      e: rightSolid,
-      nw: nwFg !== ITEM_IDS.AIR && CATALOG[nwFg]?.collision === 'solid',
-      ne: neFg !== ITEM_IDS.AIR && CATALOG[neFg]?.collision === 'solid',
-      sw: swFg !== ITEM_IDS.AIR && CATALOG[swFg]?.collision === 'solid',
-      se: seFg !== ITEM_IDS.AIR && CATALOG[seFg]?.collision === 'solid',
+    const host: TileRenderHost = {
+      world: this.world,
+      visualSettings: this.visualSettings,
+      seamScratchCanvas: this.seamScratchCanvas,
     };
-    const biomeTint = getBiomeLightingTint(
-      this.world.name,
-      this.world.sceneryTheme ?? 'baseline',
-      this.world.worldFamily ?? 'temperate'
-    );
-    const dynamicLightingActive = this.visualSettings.quality !== 'off';
-    const veilRgb = getBiomeVeilRgb(biomeTint);
-    const veilAlpha = getDepthVeilAlpha(dynamicLightingActive);
-
-    // Always paint the full 60x60 background wall tile whenever bgId !== BG_SKY so
-    // non-fully-covering decorative, interactive, or rounded foreground blocks never expose sky gaps or shrink the wall.
-    if (bgId !== ITEM_IDS.BG_SKY) {
-      if (bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE) {
-        targetCtx.save();
-        targetCtx.globalAlpha = 0.74;
-        sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.SCIFI_BULKHEAD_BG, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.restore();
-        targetCtx.fillStyle = `rgba(${veilRgb[0]},${veilRgb[1]},${veilRgb[2]},${veilAlpha.toFixed(3)})`;
-        targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-      } else if (isDoorBlock(bgId) || bgId === ITEM_IDS.STONE_FURNACE) {
-        targetCtx.save();
-        targetCtx.globalAlpha = 0.74;
-        sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.GP_ROCK_BACKGROUND, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.restore();
-        targetCtx.fillStyle = `rgba(${veilRgb[0]},${veilRgb[1]},${veilRgb[2]},${veilAlpha.toFixed(3)})`;
-        targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        // Interactive door / furnace renders crisp & full opacity in front of recessed backing
-        sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
-      } else if (bgId === ITEM_IDS.VAULTBOX || bgId === ITEM_IDS.FISH_ARCHIVE) {
-        sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.fillStyle = `rgba(${veilRgb[0]},${veilRgb[1]},${veilRgb[2]},0.12)`;
-        targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-      } else if (bgId === ITEM_IDS.GUESTBOOK) {
-        sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.GUESTBOOK, px, py, TILE_SIZE, getTileSprite);
-      } else if (bgId === ITEM_IDS.MANNEQUIN) {
-        // Rendered in live entity/block pass as a full-scale static grey Player Statue on a pedestal
-      } else if (isRecessedBackgroundWall(bgId)) {
-        // Non-interactive background walls: universal recessed opacity + deterministic tile variation + seamless neighbor joining
-        const bgGroup = getTileJoinGroup(bgId, 'bg');
-        const bgVariant = pickDeterministicTileVariant(bgId, tx, ty);
-        const aboveBg = ty > 0 ? this.world.bg[(ty - 1) * w + tx] : ITEM_IDS.BG_SKY;
-        const belowBg = ty + 1 < h ? this.world.bg[(ty + 1) * w + tx] : ITEM_IDS.BG_SKY;
-        const leftBg = tx > 0 ? this.world.bg[ty * w + (tx - 1)] : ITEM_IDS.BG_SKY;
-        const rightBg = tx + 1 < w ? this.world.bg[ty * w + (tx + 1)] : ITEM_IDS.BG_SKY;
-
-        targetCtx.save();
-        targetCtx.globalAlpha = 0.74;
-        if (bgGroup) {
-          this.drawTileWithSeamlessEdges(
-            targetCtx,
-            bgId,
-            px,
-            py,
-            getTileJoinGroup(aboveBg, 'bg') === bgGroup,
-            getTileJoinGroup(rightBg, 'bg') === bgGroup,
-            getTileJoinGroup(belowBg, 'bg') === bgGroup,
-            getTileJoinGroup(leftBg, 'bg') === bgGroup,
-            false,
-            bgVariant
-          );
-        } else {
-          sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSpriteVariant, bgVariant);
-        }
-        targetCtx.restore();
-
-        // Biome-tinted atmospheric depth veil + stepped angled drop shadows + 8-neighbor corner AO
-        drawDepthShadowRects(
-          targetCtx,
-          computeBackgroundDepthShadowRects(
-            px,
-            py,
-            TILE_SIZE,
-            solidMask8,
-            biomeTint,
-            dynamicLightingActive
-          )
-        );
-      } else {
-        sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.fillStyle = `rgba(${veilRgb[0]},${veilRgb[1]},${veilRgb[2]},${(veilAlpha * 0.82).toFixed(3)})`;
-        targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-      }
-    }
-
-    // World-rendered 2.5D exposed-edge overhangs (underside thickness skirts, right extruded flanks,
-    // corner miters, sunlit top-cap shelves, and overhanging grass tufts) baked strictly within cell bounds
-    const cellCoveredByOpaqueSolid =
-      fgId !== ITEM_IDS.AIR &&
-      fgDef?.collision === 'solid' &&
-      !fgDef.transparent &&
-      fgId !== ITEM_IDS.WATER_SOURCE &&
-      fgId !== ITEM_IDS.OCEAN_WATER &&
-      fgId !== ITEM_IDS.DARKDEPTH_WATER &&
-      fgId !== ITEM_IDS.ACID_SOURCE &&
-      fgId !== ITEM_IDS.ENTRANCE_PORTAL &&
-      fgId !== ITEM_IDS.LANDLORD_NPC &&
-      fgId !== ITEM_IDS.GREENS_VENDOR_NPC &&
-      fgId !== ITEM_IDS.RIFT_TERMINAL_NPC &&
-      fgId !== ITEM_IDS.MANNEQUIN &&
-      !isEnhancedGeneratorItem(fgId) &&
-      !(fgId >= 1200 && fgId <= 1224);
-
-    if (!cellCoveredByOpaqueSolid) {
-      const hasInteractiveBg =
-        isDoorBlock(bgId) ||
-        bgId === ITEM_IDS.STONE_FURNACE ||
-        bgId === ITEM_IDS.VAULTBOX ||
-        bgId === ITEM_IDS.FISH_ARCHIVE ||
-        bgId === ITEM_IDS.GUESTBOOK;
-      const overhangRects = computeWorldOverhang25DRects(
-        px,
-        py,
-        TILE_SIZE,
-        tx,
-        ty,
-        {
-          aboveFg,
-          belowFg: hasInteractiveBg ? ITEM_IDS.AIR : belowFg,
-          leftFg,
-          rightFg,
-          nwFg,
-          neFg,
-          swFg,
-          seFg,
-        },
-        biomeTint,
-        (id) => getCachedBlockOverhangSwatch(id, getTileSprite),
-        bgId !== ITEM_IDS.BG_SKY
-      );
-      if (overhangRects.length > 0) {
-        drawDepthShadowRects(targetCtx, overhangRects);
-      }
-    }
-
-    if (
-      fgId !== ITEM_IDS.AIR &&
-      fgId !== ITEM_IDS.WATER_SOURCE &&
-      fgId !== ITEM_IDS.OCEAN_WATER &&
-      fgId !== ITEM_IDS.DARKDEPTH_WATER &&
-      fgId !== ITEM_IDS.ACID_SOURCE &&
-      fgId !== ITEM_IDS.ENTRANCE_PORTAL &&
-      fgId !== ITEM_IDS.LANDLORD_NPC &&
-      fgId !== ITEM_IDS.GREENS_VENDOR_NPC &&
-      fgId !== ITEM_IDS.RIFT_TERMINAL_NPC &&
-      fgId !== ITEM_IDS.MANNEQUIN &&
-      fgId !== ITEM_IDS.TACKLE_BOX &&
-      !isEnhancedGeneratorItem(fgId)
-    ) {
-      const fgGroup = getTileJoinGroup(fgId, 'fg');
-      const fgJoinMode = getTileJoinMode(fgId, 'fg');
-      const fgVariant = pickDeterministicTileVariant(fgId, tx, ty);
-      if (fgGroup && fgJoinMode !== 'none') {
-        const isHorizontalOnly = fgJoinMode === 'horizontal';
-        const joinTop = isHorizontalOnly ? false : getTileJoinGroup(aboveFg, 'fg') === fgGroup;
-        const joinRight = getTileJoinGroup(rightFg, 'fg') === fgGroup;
-        const joinBottom = isHorizontalOnly ? false : getTileJoinGroup(belowFg, 'fg') === fgGroup;
-        const joinLeft = getTileJoinGroup(leftFg, 'fg') === fgGroup;
-        this.drawTileWithSeamlessEdges(
-          targetCtx,
-          fgId,
-          px,
-          py,
-          joinTop,
-          joinRight,
-          joinBottom,
-          joinLeft,
-          Boolean(fgDef?.transparent),
-          fgVariant
-        );
-      } else {
-        sharedTileAtlas.drawTile(targetCtx, fgId, px, py, TILE_SIZE, getTileSpriteVariant, fgVariant);
-      }
-
-      // Skip foreground darkening/AO for transparent or emissive tiles so lights stay crisp & bright
-      if (fgDef?.collision === 'solid' && !fgDef.transparent && !isEmissiveTile(fgId)) {
-        drawDepthShadowRects(
-          targetCtx,
-          computeForegroundDepthPolishRects(px, py, TILE_SIZE, solidMask8, biomeTint)
-        );
-      }
-    }
+    paintTileToContextHelper(host, targetCtx, tx, ty, px, py);
+    this.seamScratchCanvas = host.seamScratchCanvas;
   }
 
   private paintLayerTile(tx: number, ty: number) {
@@ -3224,6 +2642,10 @@ export class BlockgroveEngine {
     const stand = getMarketStandAt(this.world, tx, ty);
     const riftTerminal = getRiftTerminalAt(this.world, tx, ty);
     const digichange = getPixobyteDigichangeAt(this.world, tx, ty);
+    const plazaLandmark =
+      !stand && !riftTerminal && !digichange
+        ? resolvePlazaLandmarkAnchor(this.world, tx, ty)
+        : null;
     const isBgVaultbox = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.VAULTBOX;
     const isBgFishArchive = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.FISH_ARCHIVE;
     const isBgGuestbook = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.GUESTBOOK;
@@ -3233,13 +2655,15 @@ export class BlockgroveEngine {
         ? ITEM_IDS.RIFT_TERMINAL_NPC
         : digichange
           ? ITEM_IDS.PIXOBYTE_DIGICHANGE
-          : isBgVaultbox
-            ? ITEM_IDS.VAULTBOX
-            : isBgFishArchive
-              ? ITEM_IDS.FISH_ARCHIVE
-              : isBgGuestbook
-                ? ITEM_IDS.GUESTBOOK
-                : rawFgId;
+          : plazaLandmark
+            ? plazaLandmark.fgId
+            : isBgVaultbox
+              ? ITEM_IDS.VAULTBOX
+              : isBgFishArchive
+                ? ITEM_IDS.FISH_ARCHIVE
+                : isBgGuestbook
+                  ? ITEM_IDS.GUESTBOOK
+                  : rawFgId;
     const fgDef = getItemDef(fgId);
     const bgDef = getItemDef(bgId);
     const hasFurnace = fgId === ITEM_IDS.STONE_FURNACE || bgId === ITEM_IDS.STONE_FURNACE;
@@ -3273,14 +2697,18 @@ export class BlockgroveEngine {
           ? riftTerminal.anchorX
           : digichange
             ? digichange.anchorX
-            : tx,
+            : plazaLandmark
+              ? plazaLandmark.anchorX
+              : tx,
       ty: stand
         ? stand.anchorY
         : riftTerminal
           ? riftTerminal.anchorY
           : digichange
             ? digichange.bottomY
-            : ty,
+            : plazaLandmark
+              ? plazaLandmark.anchorY
+              : ty,
       fgId,
       fgName: riftTerminal
         ? 'Rift Gate Terminal'
@@ -3844,10 +3272,15 @@ export class BlockgroveEngine {
     this.emitInspectAt(act.tx, act.ty);
   }
 
-  private allocParticle(): Particle {
-    const p = this.particles[this.particleCursor];
-    this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
-    return p;
+  private particleHost(): ParticleHost {
+    const self = this;
+    return {
+      get particles() { return self.particles; },
+      get particleCursor() { return self.particleCursor; },
+      set particleCursor(v) { self.particleCursor = v; },
+      get popups() { return self.popups; },
+      get popupPool() { return self.popupPool; },
+    };
   }
 
   private spawnShards(
@@ -3859,130 +3292,30 @@ export class BlockgroveEngine {
     accent: string,
     biasX: number
   ) {
-    for (let i = 0; i < count; i++) {
-      const p = this.allocParticle();
-      p.active = true;
-      p.shape = 'shard';
-      p.x = x + (Math.random() - 0.5) * 16;
-      p.y = y + (Math.random() - 0.5) * 16;
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 55 + Math.random() * 165;
-      p.vx = Math.cos(ang) * spd + biasX * (35 + Math.random() * 45);
-      p.vy = Math.sin(ang) * spd - 95 - Math.random() * 60;
-      p.maxLife = 0.34 + Math.random() * 0.32;
-      p.life = p.maxLife;
-      p.size = 5 + Math.floor(Math.random() * 5);
-      p.endSize = 2;
-      p.gravity = 520;
-      p.drag = 0.965;
-      p.rot = Math.random() * Math.PI * 2;
-      p.vRot = (Math.random() - 0.5) * 18;
-      p.color = i % 3 === 0 ? secondary : primary;
-      p.accentColor = accent;
-    }
+    spawnShardsHelper(this.particleHost(), x, y, count, primary, secondary, accent, biasX);
   }
 
   private spawnSparks(x: number, y: number, count: number, color: string) {
-    for (let i = 0; i < count; i++) {
-      const p = this.allocParticle();
-      p.active = true;
-      p.shape = 'spark';
-      p.x = x + (Math.random() - 0.5) * 12;
-      p.y = y + (Math.random() - 0.5) * 12;
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 70 + Math.random() * 180;
-      p.vx = Math.cos(ang) * spd;
-      p.vy = Math.sin(ang) * spd - 45;
-      p.maxLife = 0.18 + Math.random() * 0.22;
-      p.life = p.maxLife;
-      p.size = 3 + Math.floor(Math.random() * 3);
-      p.endSize = 1;
-      p.gravity = 160;
-      p.drag = 0.92;
-      p.rot = 0;
-      p.vRot = 0;
-      p.color = color;
-      p.accentColor = '#ffffff';
-    }
+    spawnSparksHelper(this.particleHost(), x, y, count, color);
   }
 
   private spawnDust(x: number, y: number, count: number, color: string) {
-    for (let i = 0; i < count; i++) {
-      const p = this.allocParticle();
-      p.active = true;
-      p.shape = 'dust';
-      p.x = x + (Math.random() - 0.5) * 18;
-      p.y = y + (Math.random() - 0.5) * 8;
-      p.vx = (Math.random() - 0.5) * 75;
-      p.vy = -18 - Math.random() * 48;
-      p.maxLife = 0.28 + Math.random() * 0.22;
-      p.life = p.maxLife;
-      p.size = 5 + Math.floor(Math.random() * 4);
-      p.endSize = 8;
-      p.gravity = -18;
-      p.drag = 0.9;
-      p.rot = 0;
-      p.vRot = 0;
-      p.color = color;
-      p.accentColor = color;
-    }
+    spawnDustHelper(this.particleHost(), x, y, count, color);
   }
 
   private spawnRing(x: number, y: number, maxRadius: number, color: string, duration = 0.26) {
-    const p = this.allocParticle();
-    p.active = true;
-    p.shape = 'ring';
-    p.x = x;
-    p.y = y;
-    p.vx = 0;
-    p.vy = 0;
-    p.maxLife = duration;
-    p.life = duration;
-    p.size = 6;
-    p.endSize = maxRadius;
-    p.gravity = 0;
-    p.drag = 1;
-    p.rot = 0;
-    p.vRot = 0;
-    p.color = color;
-    p.accentColor = '#ffffff';
+    spawnRingHelper(this.particleHost(), x, y, maxRadius, color, duration);
   }
 
   private spawnPlus(x: number, y: number, color: string) {
-    const p = this.allocParticle();
-    p.active = true;
-    p.shape = 'plus';
-    p.x = x + (Math.random() - 0.5) * 24;
-    p.y = y + (Math.random() - 0.5) * 16;
-    p.vx = (Math.random() - 0.5) * 14;
-    p.vy = -24 - Math.random() * 20;
-    p.maxLife = 0.48 + Math.random() * 0.25;
-    p.life = p.maxLife;
-    p.size = 5;
-    p.endSize = 5;
-    p.gravity = -10;
-    p.drag = 0.97;
-    p.rot = 0;
-    p.vRot = 0;
-    p.color = color;
-    p.accentColor = '#ffffff';
+    spawnPlusHelper(this.particleHost(), x, y, color);
   }
 
   private spawnPopup(x: number, y: number, text: string, color: string) {
-    if (this.popups.length >= MAX_POPUPS) {
-      const oldest = this.popups.shift();
-      if (oldest) this.popupPool.release(oldest);
-    }
-    const pop = this.popupPool.acquire();
-    pop.x = x;
-    pop.y = y;
-    pop.vy = -34;
-    pop.text = text;
-    pop.color = color;
-    pop.life = 1.05;
-    pop.maxLife = 1.05;
-    this.popups.push(pop);
+    spawnPopupHelper(this.particleHost(), x, y, text, color);
   }
+
+
 
   public queuePlayerAnnouncement(
     text: string,
@@ -4980,6 +4313,77 @@ export class BlockgroveEngine {
           }
         }
 
+        if (fgId === ITEM_IDS.NOTICE_BOARD) {
+          // Elevated 2x1 Announcements Board spanning right across (tx..tx+1, ty-1..ty) inside 3x2 plaza bay
+          const bx = Math.round(tx * TILE_SIZE - cx);
+          const by = Math.round((ty - 1) * TILE_SIZE - cy);
+          const boardW = TILE_SIZE * 2; // 120px
+          const boardH = TILE_SIZE * 2; // 120px (elevated marquee in top 60px + twin stanchions below)
+          ctx.save();
+          // Ground contact shadows strictly beneath the twin slim stanchion feet
+          ctx.fillStyle = 'rgba(6, 10, 18, 0.34)';
+          ctx.fillRect(bx + 12, by + boardH - 3, 24, 3);
+          ctx.fillRect(bx + 84, by + boardH - 3, 24, 3);
+
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(getAnnouncementsBoardWorldSprite(), bx, by, boardW, boardH);
+
+          // Subtle animated cyan screen scanline sheen inside the elevated 2x1 display screen
+          const scanOffset = Math.floor(((nowMs * 0.018) % 34) / 2) * 2;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+          ctx.fillRect(bx + 16, by + 20 + scanOffset, 88, 3);
+
+          // Live sunforged-gold unread pulse dot on upper-right brass clasp of elevated marquee
+          if (hasUnreadAnnouncements()) {
+            const pulse = 0.62 + Math.sin(nowMs * 0.0065) * 0.38;
+            const dotX = bx + 111;
+            const dotY = by + 13;
+            const halo = ctx.createRadialGradient(dotX, dotY, 1, dotX, dotY, 9);
+            halo.addColorStop(0, `rgba(250, 204, 21, ${(0.6 * pulse).toFixed(3)})`);
+            halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(dotX - 4, dotY - 4, 8, 8);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(dotX - 3, dotY - 3, 6, 6);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(dotX - 2, dotY - 2, 2, 2);
+          }
+          ctx.restore();
+        }
+
+        if (fgId === ITEM_IDS.GATEWAY_PANEL) {
+          // Compact 1x1.5 (60x90px) Pedestal Interactive Control Console resting flush on sanctuary deck
+          const gx = Math.round(tx * TILE_SIZE - cx);
+          const gy = Math.round(ty * TILE_SIZE - Math.round(TILE_SIZE * 0.5) - cy);
+          const panelW = TILE_SIZE; // 60px
+          const panelH = Math.round(TILE_SIZE * 1.5); // 90px
+          const liveGateway = getActiveGatewayState(this.world, nowMs);
+          ctx.save();
+          // Ground contact shadow beneath pedestal plinth
+          ctx.fillStyle = 'rgba(6, 10, 18, 0.34)';
+          ctx.fillRect(gx + 8, gy + panelH - 3, panelW - 16, 3);
+
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(getGatewayPanelWorldSprite(), gx, gy, panelW, panelH);
+
+          // Ambient stasis glyph pulse centered on the upper rune visor screen (gy + 27)
+          const glyphPulse = 0.45 + Math.sin(nowMs * (liveGateway ? 0.007 : 0.0038)) * 0.32;
+          const [gr, gg, gb] = liveGateway ? hexToRgbTuple(liveGateway.themeHex) : [56, 189, 248];
+          const halo = ctx.createRadialGradient(gx + 30, gy + 27, 1, gx + 30, gy + 27, 14);
+          halo.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${((liveGateway ? 0.52 : 0.24) * glyphPulse).toFixed(3)})`);
+          halo.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(gx + 30, gy + 27, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         if (fgId === ITEM_IDS.LANDLORD_NPC || fgId === ITEM_IDS.GREENS_VENDOR_NPC) {
           const isLandlord = fgId === ITEM_IDS.LANDLORD_NPC;
           const standX = Math.round((tx - 1) * TILE_SIZE - cx);
@@ -5492,21 +4896,26 @@ export class BlockgroveEngine {
         const bsy = bi.y * TILE_SIZE - cy;
         if (bsx + TILE_SIZE < 0 || bsx > viewW || bsy + TILE_SIZE < 0 || bsy > viewH) continue;
 
-        // Animated bioluminescent effervescence rising inside retort cylinder
+        // Animated minting sparks rising inside the Aquamint Press die chamber
         ctx.save();
         const chamberLeft = bsx + Math.round(TILE_SIZE * 0.3);
         const chamberW = Math.round(TILE_SIZE * 0.4);
-        const chamberTop = bsy + Math.round(TILE_SIZE * 0.35);
-        const chamberH = Math.round(TILE_SIZE * 0.35);
+        const chamberTop = bsy + Math.round(TILE_SIZE * 0.34);
+        const chamberH = Math.round(TILE_SIZE * 0.32);
 
         for (let b = 0; b < 3; b++) {
           const bSeed = bi.x * 7 + bi.y * 11 + b * 2.3;
-          const bProgress = ((nowMs * 0.0012 + bSeed) % 1);
+          const bProgress = ((nowMs * 0.0014 + bSeed) % 1);
           const bx = chamberLeft + 2 + ((Math.sin(bSeed * 5) * 0.5 + 0.5) * (chamberW - 5));
           const by = chamberTop + chamberH - (bProgress * chamberH);
-          const alpha = (Math.sin(bProgress * Math.PI) * 0.85).toFixed(2);
-          ctx.fillStyle = b === 0 ? `rgba(255, 255, 255, ${alpha})` : `rgba(94, 234, 212, ${alpha})`;
-          ctx.fillRect(Math.round(bx), Math.round(by), 1.5, 1.5);
+          const alpha = (Math.sin(bProgress * Math.PI) * 0.88).toFixed(2);
+          ctx.fillStyle =
+            b === 0
+              ? `rgba(253, 224, 71, ${alpha})`
+              : b === 1
+                ? `rgba(94, 234, 212, ${alpha})`
+                : `rgba(96, 165, 250, ${alpha})`;
+          ctx.fillRect(Math.round(bx), Math.round(by), 2, 2);
         }
         ctx.restore();
       }
@@ -5718,6 +5127,7 @@ export class BlockgroveEngine {
 
     // 5e. 1x2 Entrance Portal back vortex (behind players)
     const activePortal = getEntrancePortalAt(this.world, this.world.spawnX, this.world.spawnY);
+    const activeGateway = getActiveGatewayState(this.world, nowMs);
     if (activePortal) {
       drawEntrancePortalEntity(
         ctx,
@@ -5727,7 +5137,8 @@ export class BlockgroveEngine {
         cy,
         nowMs,
         'back',
-        this.portalTransition
+        this.portalTransition,
+        activeGateway
       );
     }
 
@@ -5895,7 +5306,8 @@ export class BlockgroveEngine {
           cy,
           nowMs,
           'front',
-          this.portalTransition
+          this.portalTransition,
+          activeGateway
         );
       }
 
@@ -7026,199 +6438,43 @@ export class BlockgroveEngine {
     viewH: number,
     nowMs: number
   ): void {
-    const q = this.visualSettings.quality;
-    if (q === 'off') {
-      if (this.postFxOverlayCanvas) this.postFxOverlayCanvas.style.display = 'none';
-      return;
-    }
-
-    const dtSec =
-      this.lastRenderPerfMs > 0
-        ? Math.max(0.001, Math.min(0.1, (nowMs - this.lastRenderPerfMs) * 0.001))
-        : 1 / 60;
-    this.lastRenderPerfMs = nowMs;
-
-    // Advance shockwave timer
-    if (this.shockActive) {
-      this.shockProgress += dtSec * 3.2;
-      if (this.shockProgress >= 1.0) {
-        this.shockActive = false;
-        this.shockProgress = 0;
-      }
-    }
-
-    // Smart silent FPS-drop protection (scales internal bloom resolution without changing user's tier)
-    if (q === 'medium' || q === 'high' || q === 'ultra') {
-      const instFps = 1 / dtSec;
-      if (instFps < 45) {
-        this.lowFpsAccumSec += dtSec;
-        this.highFpsAccumSec = 0;
-        if (this.lowFpsAccumSec > 2.0 && this.postFx) {
-          this.postFx.setResolutionScale(Math.max(0.5, this.postFx.getResolutionScale() - 0.15));
-          this.lowFpsAccumSec = 0;
-        }
-      } else if (instFps > 55) {
-        this.highFpsAccumSec += dtSec;
-        this.lowFpsAccumSec = 0;
-        if (this.highFpsAccumSec > 4.0 && this.postFx && this.postFx.getResolutionScale() < 1.0) {
-          this.postFx.setResolutionScale(Math.min(1.0, this.postFx.getResolutionScale() + 0.1));
-          this.highFpsAccumSec = 0;
-        }
-      }
-    }
-
-    const ww = worldWidth(this.world);
-    const wh = worldHeight(this.world);
-    const originTileX = Math.floor(cx / TILE_SIZE);
-    const originTileY = Math.floor(cy / TILE_SIZE);
-    const visibleCols = Math.ceil(viewW / TILE_SIZE) + 2;
-    const visibleRows = Math.ceil(viewH / TILE_SIZE) + 2;
-    const surfaceTileY = Math.floor(wh * 0.42);
-    const playerTileX = this.body ? Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE) : originTileX + (visibleCols >> 1);
-    const playerTileY = this.body ? Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE) : originTileY + (visibleRows >> 1);
-    const family = this.world.worldFamily ?? 'temperate';
-    const customScenery = this.world.sceneryTheme ?? 'baseline';
-
-    const lightmap = this.lightingEngine.solve({
-      originTileX,
-      originTileY,
-      visibleCols,
-      visibleRows,
-      worldWidth: ww,
-      worldHeight: wh,
-      surfaceTileY,
-      getFgTile: (tx, ty) => this.world.fg[tileIndexIn(this.world, tx, ty)],
-      getBgTile: (tx, ty) => this.world.bg[tileIndexIn(this.world, tx, ty)],
-      isSkyOccluder: (fgId) => isForegroundSolid(fgId),
-      playerTileX,
-      playerTileY,
-      nowMs,
-      worldName: this.world.name,
-      sceneryTheme: customScenery,
-      worldFamily: family,
-    });
-
-    const biomeTint = getBiomeLightingTint(this.world.name, customScenery, family);
-    const worldSpanX = viewW / TILE_SIZE;
-    const worldSpanY = viewH / TILE_SIZE;
-    const lightUvOffsetX = (cx / TILE_SIZE - lightmap.originTileX) / lightmap.cols;
-    const lightUvOffsetY = (cy / TILE_SIZE - lightmap.originTileY) / lightmap.rows;
-    const lightUvScaleX = worldSpanX / lightmap.cols;
-    const lightUvScaleY = worldSpanY / lightmap.rows;
-
-    // Low tier: pure 2D Canvas multiply lightmap (no WebGL2 overhead)
-    if (q === 'low') {
-      if (this.postFxOverlayCanvas) this.postFxOverlayCanvas.style.display = 'none';
-      if (!this.lowLightmapCanvas && typeof document !== 'undefined') {
-        this.lowLightmapCanvas = document.createElement('canvas');
-        this.lowLightmapCtx = this.lowLightmapCanvas.getContext('2d');
-      }
-      const lc = this.lowLightmapCanvas;
-      const lctx = this.lowLightmapCtx;
-      if (!lc || !lctx) return;
-      if (lc.width !== lightmap.cols || lc.height !== lightmap.rows) {
-        lc.width = lightmap.cols;
-        lc.height = lightmap.rows;
-        this.lowLightmapImg = lctx.createImageData(lightmap.cols, lightmap.rows);
-      }
-      if (this.lowLightmapImg) {
-        this.lowLightmapImg.data.set(lightmap.rgba);
-        lctx.putImageData(this.lowLightmapImg, 0, 0);
-      }
-      const ctx = this.ctx;
-      ctx.save();
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.72;
-      ctx.imageSmoothingEnabled = true;
-      const sx = Math.max(0, lightUvOffsetX * lightmap.cols);
-      const sy = Math.max(0, lightUvOffsetY * lightmap.rows);
-      const sw = Math.min(lightmap.cols - sx, lightUvScaleX * lightmap.cols);
-      const sh = Math.min(lightmap.rows - sy, lightUvScaleY * lightmap.rows);
-      ctx.drawImage(lc, sx, sy, sw, sh, 0, 0, this.cssWidth, this.cssHeight);
-      ctx.restore();
-      return;
-    }
-
-    // Medium / High / Ultra: WebGL2 Post-Processing Pipeline
-    this.ensurePostFxOverlay();
-    const postFx = this.postFx;
-    if (!postFx || !postFx.isAvailable()) {
-      if (this.postFxOverlayCanvas) this.postFxOverlayCanvas.style.display = 'none';
-      return;
-    }
-
-    // Render lightweight half-res emissive mask for selective bloom
-    if (this.emissiveCanvas && this.emissiveCtx) {
-      const emCtx = this.emissiveCtx;
-      const emW = this.emissiveCanvas.width;
-      const emH = this.emissiveCanvas.height;
-      emCtx.clearRect(0, 0, emW, emH);
-      const scaleX = emW / viewW;
-      const scaleY = emH / viewH;
-
-      const x0 = Math.max(0, originTileX);
-      const x1 = Math.min(ww - 1, originTileX + visibleCols);
-      const y0 = Math.max(0, originTileY);
-      const y1 = Math.min(wh - 1, originTileY + visibleRows);
-
-      for (let ty = y0; ty <= y1; ty++) {
-        for (let tx = x0; tx <= x1; tx++) {
-          const idx = tileIndexIn(this.world, tx, ty);
-          const emit = getTileLightEmission(this.world.fg[idx], this.world.bg[idx]);
-          if (!emit) continue;
-          let fillStyle = EMISSIVE_FILL_STYLES.get(emit);
-          if (!fillStyle) {
-            fillStyle = `rgba(${emit.r},${emit.g},${emit.b},0.65)`;
-            EMISSIVE_FILL_STYLES.set(emit, fillStyle);
-          }
-          const px = (tx * TILE_SIZE - cx) * scaleX;
-          const py = (ty * TILE_SIZE - cy) * scaleY;
-          const szW = TILE_SIZE * scaleX;
-          const szH = TILE_SIZE * scaleY;
-          emCtx.fillStyle = fillStyle;
-          emCtx.fillRect(px, py, szW, szH);
-        }
-      }
-    }
-
-    // Check if player head is submerged in any water/acid fluid for gentle ripple shader
-    let underwater = 0;
-    if (this.body && inBoundsWorld(this.world, playerTileX, playerTileY)) {
-      const fgAtPlayer = this.world.fg[tileIndexIn(this.world, playerTileX, playerTileY)];
-      if (
-        fgAtPlayer === ITEM_IDS.WATER_SOURCE ||
-        fgAtPlayer === ITEM_IDS.POND_WATER ||
-        fgAtPlayer === ITEM_IDS.OCEAN_WATER ||
-        fgAtPlayer === ITEM_IDS.DARKDEPTH_WATER ||
-        fgAtPlayer === ITEM_IDS.ACID_SOURCE
-      ) {
-        underwater = 0.7;
-      }
-    }
-
-    if (this.postFxOverlayCanvas) {
-      this.postFxOverlayCanvas.style.display = 'block';
-    }
-
-    postFx.render({
-      sceneCanvas: this.canvas,
-      emissiveCanvas: this.emissiveCanvas,
-      lightmap,
-      lightUvOffsetX,
-      lightUvOffsetY,
-      lightUvScaleX,
-      lightUvScaleY,
-      biomeTint,
-      timeSec: nowMs * 0.001,
-      trauma: this.shakeTrauma,
-      shockCenterX: this.shockCenterX,
-      shockCenterY: this.shockCenterY,
-      shockProgress: this.shockActive ? this.shockProgress : 0,
-      underwater,
-      retroCrt: this.visualSettings.retroCrt,
-      reducedMotion: this.visualSettings.reducedMotion,
-    });
+    const self = this;
+    const host: PostFxHost = {
+      get world() { return self.world; },
+      get body() { return self.body; },
+      get canvas() { return self.canvas; },
+      get ctx() { return self.ctx; },
+      get cssWidth() { return self.cssWidth; },
+      get cssHeight() { return self.cssHeight; },
+      get dpr() { return self.dpr; },
+      get visualSettings() { return self.visualSettings; },
+      get lightingEngine() { return self.lightingEngine; },
+      get postFx() { return self.postFx; },
+      get postFxOverlayCanvas() { return self.postFxOverlayCanvas; },
+      get emissiveCanvas() { return self.emissiveCanvas; },
+      set emissiveCanvas(v) { self.emissiveCanvas = v; },
+      get emissiveCtx() { return self.emissiveCtx; },
+      set emissiveCtx(v) { self.emissiveCtx = v; },
+      get lowLightmapCanvas() { return self.lowLightmapCanvas; },
+      set lowLightmapCanvas(v) { self.lowLightmapCanvas = v; },
+      get lowLightmapCtx() { return self.lowLightmapCtx; },
+      set lowLightmapCtx(v) { self.lowLightmapCtx = v; },
+      get lowLightmapImg() { return self.lowLightmapImg; },
+      set lowLightmapImg(v) { self.lowLightmapImg = v; },
+      get lowFpsAccumSec() { return self.lowFpsAccumSec; },
+      set lowFpsAccumSec(v) { self.lowFpsAccumSec = v; },
+      get highFpsAccumSec() { return self.highFpsAccumSec; },
+      set highFpsAccumSec(v) { self.highFpsAccumSec = v; },
+      get lastRenderPerfMs() { return self.lastRenderPerfMs; },
+      set lastRenderPerfMs(v) { self.lastRenderPerfMs = v; },
+      get shakeTrauma() { return self.shakeTrauma; },
+      get shockActive() { return self.shockActive; },
+      get shockCenterX() { return self.shockCenterX; },
+      get shockCenterY() { return self.shockCenterY; },
+      get shockProgress() { return self.shockProgress; },
+      ensurePostFxOverlay: () => self.ensurePostFxOverlay(),
+    };
+    renderDynamicLightingAndPostFxHelper(host, cx, cy, viewW, viewH, nowMs);
   }
 
   private getPlayerWorldAccess(playerId: string): 'owner' | 'shared' | 'guest' {
@@ -7231,29 +6487,7 @@ export class BlockgroveEngine {
   }
 
   private drawWrenchBadge(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-    ctx.save();
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.hullTop;
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.cyan;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(x + size / 2, y + size / 2, size / 2 - 1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Crisp compact wrench icon
-    const s = size * 0.28;
-    const cx = x + size / 2;
-    const cy = y + size / 2;
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.textPrimary;
-    ctx.lineWidth = Math.max(2, size * 0.14);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - s, cy + s);
-    ctx.lineTo(cx + s * 0.55, cy - s * 0.55);
-    ctx.stroke();
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.cyan;
-    ctx.fillRect(Math.round(cx + s * 0.25), Math.round(cy - s * 0.95), Math.max(3, Math.round(s * 0.8)), Math.max(3, Math.round(s * 0.8)));
-    ctx.restore();
+    drawWrenchBadgeHelper(ctx, x, y, size);
   }
 
   private drawPlantedTree(
@@ -7264,141 +6498,7 @@ export class BlockgroveEngine {
     animNowMs: number,
     wallNowMs = Date.now()
   ) {
-    const def = getItemDef(plant.seedId);
-    const { stage } = getPlantGrowthState(plant, wallNowMs);
-    const leafColor = def?.colorPrimary ?? '#4ea84e';
-    const shadeLeaf = def?.colorSecondary ?? '#286b35';
-    const highlight = def?.colorAccent ?? '#b8f58c';
-
-    const scale = TILE_SIZE / 48;
-    const sway = stage === 'mature' ? Math.round(Math.sin(animNowMs * 0.0025 + plant.x * 0.7) * 1.8) : 0;
-    const growthScale = stage === 'planted' ? 0.08 : stage === 'sprout' ? 0.28 : stage === 'young' ? 0.52 : stage === 'developing' ? 0.78 : 1;
-
-    // Soil-sown Crop Seeds grow as distinct archetype-aware multi-stage vegetable/fruit crop beds
-    if (isCropSeed(plant.seedId)) {
-      drawPlantedCropStage(ctx, plant, sx, sy, animNowMs, wallNowMs, getTileSprite);
-      return;
-    }
-
-    const canopyW = Math.round((14 + growthScale * 26) * scale);
-    const canopyH = Math.round((8 + growthScale * 20) * scale);
-    const canopyX = sx + Math.round((TILE_SIZE - canopyW) / 2) + sway;
-    const canopyY = sy + Math.round(38 * scale) - canopyH - Math.round(growthScale * 10 * scale);
-    const potKey = `${plant.x},${plant.y}`;
-    const pIdx = tileIndexIn(this.world, plant.x, plant.y);
-    if (this.world.seedPots?.[potKey] || this.world.fg[pIdx] === ITEM_IDS.SEED_POT) {
-      ctx.drawImage(getTileSprite(ITEM_IDS.SEED_POT), sx, sy, TILE_SIZE, TILE_SIZE);
-    }
-
-    if (stage === 'planted') {
-      if (!this.world.seedPots?.[potKey] && this.world.fg[pIdx] !== ITEM_IDS.SEED_POT) {
-        ctx.fillStyle = '#151b26'; ctx.fillRect(sx + Math.round(14 * scale), sy + Math.round(36 * scale), Math.round(20 * scale), Math.round(12 * scale));
-        ctx.fillStyle = '#6b4222'; ctx.fillRect(sx + Math.round(16 * scale), sy + Math.round(38 * scale), Math.round(16 * scale), Math.round(8 * scale));
-      }
-      const seedSize = Math.round(16 * scale);
-      ctx.drawImage(
-        getTileSprite(plant.seedId),
-        Math.round(sx + (TILE_SIZE - seedSize) * 0.5),
-        sy + Math.round(26 * scale),
-        seedSize,
-        seedSize
-      );
-      return;
-    }
-
-    if (stage === 'sprout') {
-      const cxStem = sx + Math.round(24 * scale) + sway;
-      ctx.fillStyle = '#151b26';
-      ctx.fillRect(cxStem - 2, sy + Math.round(22 * scale), Math.round(4 * scale), Math.round(16 * scale));
-      ctx.fillStyle = '#7c4e2a';
-      ctx.fillRect(cxStem - 1, sy + Math.round(23 * scale), Math.round(2 * scale), Math.round(14 * scale));
-      ctx.fillStyle = shadeLeaf;
-      ctx.fillRect(cxStem - Math.round(8 * scale), sy + Math.round(19 * scale), Math.round(16 * scale), Math.round(7 * scale));
-      ctx.fillStyle = leafColor;
-      ctx.fillRect(cxStem - Math.round(6 * scale), sy + Math.round(18 * scale), Math.round(12 * scale), Math.round(6 * scale));
-      ctx.fillStyle = highlight;
-      ctx.fillRect(cxStem - Math.round(4 * scale), sy + Math.round(19 * scale), Math.round(4 * scale), Math.round(3 * scale));
-      return;
-    }
-
-    const trunkH = Math.round((9 + growthScale * 25) * scale);
-    const trunkW = Math.round((3 + growthScale * 7) * scale);
-    ctx.fillStyle = '#151b26'; ctx.fillRect(sx + Math.round(24 * scale) - Math.floor(trunkW / 2), sy + TILE_SIZE - trunkH, trunkW + Math.round(2 * scale), trunkH);
-    ctx.fillStyle = '#6b4222'; ctx.fillRect(sx + Math.round(24 * scale) - Math.floor(trunkW / 2) + 1, sy + TILE_SIZE - trunkH + 1, trunkW, trunkH - 1);
-    ctx.fillStyle = '#a36836'; ctx.fillRect(sx + Math.round(24 * scale) - Math.floor(trunkW / 2) + 1, sy + TILE_SIZE - trunkH + 2, Math.round(2 * scale), trunkH - 3);
-    // Seed IDs select a stable species silhouette while each species keeps its own palette.
-    const species = Math.abs(plant.seedId) % 3;
-    const layers = species === 0
-      ? [
-          { inset: 7, y: 0, h: Math.max(3, Math.floor(canopyH * 0.38)) },
-          { inset: 3, y: Math.floor(canopyH * 0.25), h: Math.max(4, Math.floor(canopyH * 0.48)) },
-          { inset: 0, y: Math.floor(canopyH * 0.58), h: Math.max(3, Math.floor(canopyH * 0.42)) },
-        ]
-      : species === 1
-        ? [
-            { inset: Math.floor(canopyW * 0.34), y: 0, h: Math.max(3, Math.floor(canopyH * 0.34)) },
-            { inset: Math.floor(canopyW * 0.2), y: Math.floor(canopyH * 0.25), h: Math.max(4, Math.floor(canopyH * 0.38)) },
-            { inset: Math.floor(canopyW * 0.05), y: Math.floor(canopyH * 0.55), h: Math.max(3, Math.floor(canopyH * 0.45)) },
-          ]
-        : [
-            { inset: Math.floor(canopyW * 0.24), y: 0, h: Math.max(3, Math.floor(canopyH * 0.3)) },
-            { inset: Math.floor(canopyW * 0.1), y: Math.floor(canopyH * 0.22), h: Math.max(4, Math.floor(canopyH * 0.36)) },
-            { inset: 0, y: Math.floor(canopyH * 0.5), h: Math.max(3, Math.floor(canopyH * 0.5)) },
-          ];
-    for (const layer of layers) {
-      const layerW = Math.max(4, canopyW - layer.inset * 2);
-      const layerX = canopyX + layer.inset;
-      const layerY = canopyY + layer.y;
-      ctx.fillStyle = '#151b26';
-      ctx.fillRect(layerX - 2, layerY - 1, layerW + 4, layer.h + 2);
-      ctx.fillStyle = shadeLeaf;
-      ctx.fillRect(layerX, layerY, layerW, layer.h);
-      ctx.fillStyle = leafColor;
-      ctx.fillRect(layerX + 1, layerY + 1, Math.max(2, layerW - 2), Math.max(2, layer.h - 2));
-    }
-    ctx.fillStyle = highlight;
-    ctx.fillRect(canopyX + Math.max(2, Math.floor(canopyW * 0.24)), canopyY + 2,
-      Math.max(3, Math.floor(canopyW * 0.25)), Math.max(2, Math.floor(canopyH * 0.2)));
-    if (stage === 'developing') {
-      // Developing unripe blossom/bud dots
-      ctx.fillStyle = highlight;
-      ctx.fillRect(canopyX + 4, canopyY + Math.floor(canopyH * 0.5), 4, 4);
-      ctx.fillRect(canopyX + canopyW - 8, canopyY + Math.floor(canopyH * 0.42), 4, 4);
-    }
-    if (stage === 'mature') {
-      const seedKey = plant.x * 0.73 + plant.y * 0.31;
-      const bob = Math.round(Math.sin(animNowMs * 0.0044 + seedKey * 1.3) * 0.9);
-      drawHarvestReadyAura(
-        ctx,
-        sx + Math.round(TILE_SIZE * 0.5) + Math.round(sway * 0.5),
-        sy + TILE_SIZE - Math.round(2 * scale),
-        canopyY,
-        canopyW,
-        animNowMs,
-        seedKey,
-        highlight,
-        def?.rarity === 'legendary',
-        scale
-      );
-      // 3 plump outlined fruit/crystal clusters with 2-tone shading, specular shine, and subtle bob
-      const clusterSize = Math.max(5, Math.round(6 * scale));
-      const clusters: [number, number][] = [
-        [canopyX + Math.round(canopyW * 0.14), canopyY + Math.round(canopyH * 0.44) + bob],
-        [canopyX + Math.round(canopyW * 0.45), canopyY + Math.round(canopyH * 0.22) - bob],
-        [canopyX + Math.round(canopyW * 0.68), canopyY + Math.round(canopyH * 0.48) + bob],
-      ];
-      for (const [fx, fy] of clusters) {
-        ctx.fillStyle = '#121822';
-        ctx.fillRect(fx - 1, fy, clusterSize + 2, clusterSize);
-        ctx.fillRect(fx, fy - 1, clusterSize, clusterSize + 2);
-        ctx.fillStyle = shadeLeaf;
-        ctx.fillRect(fx, fy, clusterSize, clusterSize);
-        ctx.fillStyle = highlight;
-        ctx.fillRect(fx, fy, clusterSize - 1, clusterSize - 1);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(fx + 1, fy + 1, Math.max(1, Math.floor(clusterSize * 0.34)), Math.max(1, Math.floor(clusterSize * 0.34)));
-      }
-    }
+    drawPlantedTreeHelper(this.world, ctx, plant, sx, sy, animNowMs, wallNowMs);
   }
 
   private drawCharacter(

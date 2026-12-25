@@ -6,6 +6,7 @@ import {
   RETIRED_ITEM_IDS,
 } from './catalog.ts';
 import {
+  AQUA_BYTE_CONVERSION_RATE,
   POND_BAIT_SPECS,
   POND_FISH_SPECS,
   POND_ITEM_IDS,
@@ -37,19 +38,31 @@ import {
   shouldSmartInteractOnTap,
 } from './tileRegistry.ts';
 
-test('All 29 Pond & Fishing Core items (1300..1328) exist in CATALOG and are not retired', () => {
+test('All 30 Pond & Aquamint Core items (1300..1329) exist in CATALOG, are not retired, and fish yields span 1..50 Aquabits', () => {
   const ids = Array.from(new Set(Object.values(POND_ITEM_IDS)));
-  assert.equal(ids.length, 29);
+  assert.equal(ids.length, 30);
   for (const id of ids) {
-    assert.ok(id >= 1300 && id <= 1328, `Expected fresh ID 1300..1328, got ${id}`);
+    assert.ok(id >= 1300 && id <= 1329, `Expected fresh ID 1300..1329, got ${id}`);
     assert.ok(CATALOG[id], `Missing CATALOG entry for ${id}`);
     assert.equal(RETIRED_ITEM_IDS.has(id), false, `Pond item ${id} must not be retired`);
   }
+  assert.equal(CATALOG[POND_ITEM_IDS.AQUABIT].name, 'Aquabit');
+  assert.equal(CATALOG[POND_ITEM_IDS.AQUABIT].stackLimit, 500);
+  assert.equal(CATALOG[POND_ITEM_IDS.AQUA_BYTE].name, 'Aqua Byte');
+  assert.equal(CATALOG[POND_ITEM_IDS.AQUA_BYTE].stackLimit, 500);
+  assert.equal(CATALOG[POND_ITEM_IDS.AQUAMINT_PRESS].name, 'Aquamint Press');
+
   const totalWeight = POND_BAIT_SPECS.reduce((s, b) => s + b.dropWeightPct, 0);
   assert.equal(totalWeight, 100);
   assert.equal(POND_BAIT_SPECS.length, 6);
   assert.equal(POND_FISH_SPECS.length, 10);
   assert.equal(POND_ROD_SPECS.length, 3);
+
+  const yields = POND_FISH_SPECS.map((f) => f.catalystYield);
+  for (const y of yields) {
+    assert.ok(y >= 1 && y <= 50, `Expected fish Aquabit yield in 1..50, got ${y}`);
+  }
+  assert.deepEqual(yields, [2, 4, 7, 9, 15, 19, 26, 34, 43, 50]);
 });
 
 test('Pond tier classification and flood-fill measurement distinguish Shallow, Deep, and Grotto', () => {
@@ -233,7 +246,7 @@ test('LocalVirtualServer end-to-end Pond, Tackle Box, Watering Can, Fishing, Bio
   snap = await srv2.getSnapshot();
   assert.equal(Object.keys(snap.world!.pondCodex ?? {}).length, 1);
 
-  // 5. Refine caught fish into Bio-Catalyst
+  // 5. Press caught fish into Aquabits & test reversible Density Forge (100 Aquabits <-> 1 Aqua Byte)
   await srv2.handleClientMessage({
     type: 'tile_action',
     tx: 4,
@@ -242,7 +255,56 @@ test('LocalVirtualServer end-to-end Pond, Tackle Box, Watering Can, Fishing, Bio
     payload: { mode: 'catalyst', fishItemId: catchMsg.fishItemId },
   });
   snap = await srv2.getSnapshot();
-  assert.ok((snap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.BIO_CATALYST)?.qty ?? 0) >= 1);
+  const aquabitsAfterMint =
+    snap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.AQUABIT)?.qty ?? 0;
+  assert.ok(aquabitsAfterMint >= 2, `Expected minted Aquabits >= 2, got ${aquabitsAfterMint}`);
+
+  // Grant extra Aquabits so we can test Density Forge condense + reverse decompress cleanly
+  await srv2.setDeveloperMode(true);
+  await srv2.handleClientMessage({
+    type: 'admin_action',
+    action: 'grant_item',
+    itemId: POND_ITEM_IDS.AQUABIT,
+    qty: AQUA_BYTE_CONVERSION_RATE * 2,
+  });
+  const beforeCondenseSnap = await srv2.getSnapshot();
+  const aquabitsBeforeCondense =
+    beforeCondenseSnap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.AQUABIT)?.qty ?? 0;
+
+  await srv2.handleClientMessage({
+    type: 'tile_action',
+    tx: 4,
+    ty: 9,
+    kind: 'bio_infuser_refine',
+    payload: { mode: 'condense', count: 2 },
+  });
+  snap = await srv2.getSnapshot();
+  assert.equal(
+    snap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.AQUABIT)?.qty ?? 0,
+    aquabitsBeforeCondense - AQUA_BYTE_CONVERSION_RATE * 2
+  );
+  assert.equal(
+    snap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.AQUA_BYTE)?.qty ?? 0,
+    2
+  );
+
+  // Reverse 1 Aqua Byte back into 100 Aquabits
+  await srv2.handleClientMessage({
+    type: 'tile_action',
+    tx: 4,
+    ty: 9,
+    kind: 'bio_infuser_refine',
+    payload: { mode: 'decompress', count: 1 },
+  });
+  snap = await srv2.getSnapshot();
+  assert.equal(
+    snap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.AQUABIT)?.qty ?? 0,
+    aquabitsBeforeCondense - AQUA_BYTE_CONVERSION_RATE
+  );
+  assert.equal(
+    snap.profile!.inventory.find((s) => s.itemId === POND_ITEM_IDS.AQUA_BYTE)?.qty ?? 0,
+    1
+  );
 
   // 6. Placed Tackle Box auto-starts immediately with 0 power draw, can be overclocked, ticks to ready, and drops physical baits on punch
   snap = await srv2.getSnapshot();
@@ -316,15 +378,15 @@ test('Tackle Box has no interactive inspect modal while Bio-Infuser, Fishing Sta
   assert.equal(tbReadyAction.actionKind, 'harvest');
   assert.equal(tbReadyAction.tone, 'emerald');
 
-  // Place Bio-Infuser at 11,10
-  world.fg[10 * world.width + 11] = ITEM_IDS.BIO_INFUSER;
+  // Place Aquamint Press at 11,10
+  world.fg[10 * world.width + 11] = ITEM_IDS.AQUAMINT_PRESS;
   const biCtx = buildTileRegistryContext(world, 11, 10, ITEM_IDS.FIST);
   assert.equal(isRegistrySpecialBlock(biCtx), true);
   assert.equal(shouldSmartInteractOnTap(biCtx), true);
   const biAction = detectRegistrySmartContext(biCtx);
   assert.ok(biAction);
-  assert.equal(biAction.label, 'Bio-Infuser');
-  assert.equal(biAction.verb, 'Infuse');
+  assert.equal(biAction.label, 'Aquamint Press');
+  assert.equal(biAction.verb, 'Mint');
 
   // Place Fishing Station at 12,10
   world.fg[10 * world.width + 12] = ITEM_IDS.FISHING_STATION;

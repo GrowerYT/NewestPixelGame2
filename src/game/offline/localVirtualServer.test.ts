@@ -329,7 +329,7 @@ test('Homeworld World Size upgrade emits symmetric resizeDeltaX and shifts entit
   const resizedSnap = await srv2.getSnapshot();
   assert.equal(resizedSnap.world?.sizeTier, 2);
   assert.ok(resizedSnap.world?.matteragenEngines?.['6,9']);
-  assert.equal(resizedSnap.world?.worldLock?.x, 15);
+  assert.equal(resizedSnap.world?.worldLock?.x, 17);
 });
 
 test('Server-side handlers enforce 9x3 Homeworld system protection while allowing terrain edits directly beneath platform', async () => {

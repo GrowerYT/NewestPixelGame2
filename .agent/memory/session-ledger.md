@@ -21,3 +21,10 @@
   - **Hybrid HD-2D Rendering & Cracks:** Added 2D RGB flood-fill lighting (`src/game/lighting/`), 8-neighbor depth shadows (`src/game/depthShadowPolish.ts`), WebGL2 post-FX (`src/game/postfx/` + `VisualFxSettingsPanel.tsx`), and 10-stage material-aware masked breaking cracks + 90ms hit-flash (`src/game/crackTextures.ts`).
   - **Live HUD Redesign:** Unified Dark-Glass Pixel Hybrid HUD surfaces with 11 crisp 16-bit PNG icons in `public/assets/ui/hud/` and `hudPixelIcons.tsx`.
 - **Open Follow-Ups Tracked:** `[O-004]` orphaned `FishingMiniGameOverlay.tsx`; `[O-005]` wiring newer subsystem `*.test.ts` suites into `package.json` `npm test`.
+
+## 2026-12-25 — Deep Structural Reorganization, Test Consolidation & Asset Path Fixes (`MEM{ sync`)
+- **Scope:** Reorganized the codebase into domain subfolders with barrel compatibility, split monolithic files and stylesheets, cleaned dead artifacts, wired all remaining unit tests, and fixed relocated asset URLs.
+- **Highlights:**
+  - **Modular Splits & Barrels:** Split `catalog.ts` (`src/game/catalog/*`), `fishing.ts` (`src/game/fishing/*`), `catalogArt30.ts` (`src/game/art/catalogArt30/*`), `localVirtualServer.ts` (`src/game/offline/server/*`), `engine.ts` (`engineHelpers.ts`, `tileRenderer.ts`, `particleEffects.ts`, `postFxPass.ts`), `HubMarketplacePage.tsx`, `InventoryDrawerModal.tsx`, `GameHud.tsx`, and `index.css` (`src/styles/01..05*.css`).
+  - **Cleanup & Tests:** Deleted `.playwright-cli/`, `tmp/`, `public/assets/dungeon/`, and 2 unreferenced `.md` drafts in `public/assets/aistudio/`; wired 8 unlisted `*.test.ts` files into `npm test` (205/205 passing). Kept `noticeBoardProp` & `gatewayPanelProp` (actively rendered in modal headers).
+  - **Asset Path Fixes:** Corrected 6 `STORE_ART` URLs in `marketplace/marketplaceWidgets.tsx` (`../../` -> `../../../`) and converted `PlayExploreBackdrop.tsx` backdrop to a static ES import. Visually verified Overview, Marketplace directory, all 3 stores, live world, and Inventory drawer with zero broken images or console errors.

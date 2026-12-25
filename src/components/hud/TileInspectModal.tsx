@@ -15,10 +15,12 @@ import {
 import type { WorldState } from '../../game/worldGen.ts';
 import { DigiBitsIcon } from '../DigiBitsIcon.tsx';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
+import { AnnouncementsBoardModal } from './AnnouncementsBoardModal.tsx';
 import { AquariumTankModal } from './AquariumTankModal.tsx';
 import { BioInfuserModal } from './BioInfuserModal.tsx';
 import { FishingStationModal } from './FishingStationModal.tsx';
 import { DisplayBlockModal } from './DisplayBlockModal.tsx';
+import { GatewayPanelModal } from './GatewayPanelModal.tsx';
 import { HomeworldOverviewModal } from './HomeworldOverviewModal.tsx';
 import { HudLazyFallback } from './HudLazyFallback.tsx';
 import { MannequinModal } from './MannequinModal.tsx';
@@ -141,6 +143,27 @@ export const TileInspectModal: React.FC<TileInspectModalProps> = ({
         ty={inspectInfo.ty}
         tank={tank}
         inventory={inventory}
+        onClose={onDismissInspect}
+      />
+    );
+  }
+
+  if (inspectInfo.fgId === ITEM_IDS.NOTICE_BOARD) {
+    return <AnnouncementsBoardModal onClose={onDismissInspect} />;
+  }
+
+  if (inspectInfo.fgId === ITEM_IDS.GATEWAY_PANEL) {
+    return (
+      <GatewayPanelModal
+        tx={inspectInfo.tx}
+        ty={inspectInfo.ty}
+        inventory={inventory}
+        activeGateway={currentWorld?.activeGateway ?? null}
+        nowMs={nowMs}
+        onActivateKey={(keyItemId) => {
+          dispatchTileAction('gateway_activate', inspectInfo.tx, inspectInfo.ty, { keyItemId });
+          onDismissInspect();
+        }}
         onClose={onDismissInspect}
       />
     );

@@ -22,15 +22,15 @@
 | `1100..1135` | Sci-Fi Infusion Space Station Pack | Core (`1100..1114`) + Orbital Expansion (`1115..1135`) |
 | `1140..1169` | Modern Architectural Pack | 20 Foreground Solid Blocks (`1140..1159`) + 10 Recessed Walls (`1160..1169`) |
 | `1200..1224` | 25 Fuelcell Stasis Farmablocks | 5 Matteragen Tiers × 5 Volume States (`FUELCELL_T1_V1`..`FUELCELL_T5_V5`) |
-| `1300..1327` | Homeworld Pond, Fishing Core & Aquaponics | `POND_WATER (1300)`, 3 Pond Rods (`1301..1303`), `POND_WATERING_CAN (1304)`, `BIO_CATALYST (1305)`, `BIO_INFUSER (1306)`, `TACKLE_BOX (1307)`, `AQUARIUM_TANK (1308)`, 3 Pond Decor (`1309..1311`), 6 Pond Baits (`1312..1317`, `wearableSlot: 'bait'`), 10 Pond Fish (`1318..1327`) |
+| `1300..1329` | Homeworld Pond, Fishing Core, Aquamint & Aquaponics | `POND_WATER (1300)`, 3 Pond Rods (`1301..1303`), `POND_WATERING_CAN (1304)`, `BIO_CATALYST (1305)`, `BIO_INFUSER / Aquamint Press (1306)`, `TACKLE_BOX (1307)`, `AQUARIUM_TANK (1308)`, 3 Pond Decor (`1309..1311`), 6 Pond Baits (`1312..1317`, `wearableSlot: 'bait'`), 10 Pond Fish (`1318..1327`), `AQUABIT (1328)` & `AQUA_BYTE (1329)` (`stackLimit: 500`, reversible `100:1` Density Forge) |
 
 ---
 
 ## 2. Hub Marketplace Storefronts (`src/components/hub/HubMarketplacePage.tsx`)
-1. **Farmer's Market:** 20 custom seed purchases (`×1/×5/×10`), Harvest Stand (Sell 1 / Sell All crops), Farming Hoe, Seed Pots, Pond Water (`buy_pond_water`), and 2 Fertilizers (`FERTILIZER_RAPID_BLOOM`, `FERTILIZER_BOUNTIFUL`).
-2. **World Utilities:** Matteragen engines, ATM Machine, Scenic Modulator, Shifter Orbs, and architectural building block packs.
-3. **Equipment Smithy:** Knight armor sets, flight packs, elemental auras, EVA suits, and Backpack slot expansion (+5 slots).
-4. **Adventure Tradesman:** Specialty frontier supply caches and upcoming expedition packs.
+1. **Farmer's Market (`farmers_market`):** Harvest awning & crate trays; 20 custom seed purchases, Harvest Stand, Farming Hoe, Seed Pots, Pond Water, and 2 Fertilizers.
+2. **World & Construction (`world_construction`):** Blueprint drafting grid & corner brackets; Matteragen engines, ATM Machine, Scenic Modulator, Shifter Orbs, and architectural building packs.
+3. **Special Wardrobe (`special_wardrobe`):** Gilded velvet gallery with top `+5 Backpack Slots` trunk banner & showcase pedestals; tools, wings, armor sets, and wardrobe cosmetics.
+*(Shared pixel-outlined category typography, corner rivets, and icon pedestals live in `marketplaceTheme.tsx`; `STORE_ART` and purchase controls live in `marketplace/marketplaceWidgets.tsx`.)*
 
 ---
 
@@ -44,5 +44,4 @@
 ## 4. Test & Verification Commands (`package.json`)
 - `npm run lint` -> `tsc --noEmit`
 - `npm run build` -> `vite build`
-- `npm test` -> runs 7 configured test files (`tests/*.test.ts` [3] + `localVirtualServer.test.ts`, `hubLogic.test.ts`, `profileWindowLogic.test.ts`, `homeworld.test.ts`).
-- **Additional standalone test files in repo (27 total `*.test.ts` files):** Includes newer subsystem suites (`pond.test.ts`, `cropArt.test.ts`, `crackTextures.test.ts`, `depthShadowPolish.test.ts`, `lightingEngine.test.ts`, `atmosphere.test.ts`) tracked under `[O-005]`.
+- `npm test` -> runs all wired test suites (38 entries; **205/205** passing as of 2026-12-25, including `fishingSliderMath`, `blockTextures30`, `characterArtStyle`, `fishingLoop`, `fishingReelerMath`, `gameAnnouncements`, `gatewayCatalog`, and `wearableWings25D`).

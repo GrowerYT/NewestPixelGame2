@@ -200,3 +200,29 @@ test('Overview Market and Profile pixel signboard labels fit cleanly within the 
     }
   }
 });
+
+test('Overview My Homeworld and Enter pixel signboard labels fit cleanly within their plaque wells', () => {
+  const hwLayout = computePixelWordLayout('My Homeworld', 2, 1);
+  assert.ok(hwLayout.width <= 130, `Expected My Homeworld width (${hwLayout.width}) to fit inside 136px plaque well`);
+  assert.equal(hwLayout.height, 14);
+
+  const enterLayout = computePixelWordLayout('Enter', 2, 2);
+  assert.ok(enterLayout.width <= 56, `Expected Enter width (${enterLayout.width}) to fit inside 58px plaque area`);
+  assert.equal(enterLayout.height, 14);
+});
+
+test('All Marketplace store, category, and feature pixel titles have complete glyph coverage', () => {
+  const labels = [
+    'Marketplace',
+    '+5 Backpack Slots',
+    ...MARKETPLACE_STORES.map((s) => s.title),
+    ...MARKETPLACE_CATEGORIES.map((c) => c.title),
+  ];
+  for (const label of labels) {
+    for (const ch of label.toUpperCase()) {
+      assert.ok(PIXEL_BANNER_GLYPHS[ch], `Missing pixel glyph '${ch}' in label '${label}'`);
+    }
+    const layout = computePixelWordLayout(label, 2, 1);
+    assert.ok(layout.cells.length > 0, `Expected non-empty pixel cells for '${label}'`);
+  }
+});
