@@ -17,7 +17,7 @@ export interface InventoryHotbarDockProps {
   onDirectAssignToSlot: (slotIndex: number, itemId: number) => void;
 }
 
-export const InventoryHotbarDock: React.FC<InventoryHotbarDockProps> = ({
+export const InventoryHotbarDock: React.FC<InventoryHotbarDockProps> = React.memo(({
   isPortrait,
   variant = 'dock',
   hotbarItemIds,
@@ -171,4 +171,4 @@ export const InventoryHotbarDock: React.FC<InventoryHotbarDockProps> = ({
       </div>
     </div>
   );
-};
+});

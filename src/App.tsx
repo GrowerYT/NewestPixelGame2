@@ -389,6 +389,12 @@ export function App() {
   const [fishingSnapshot, setFishingSnapshot] = useState<FishingMinigameSnapshot>(() =>
     fishingControllerRef.current!.getSnapshot()
   );
+  const [nearbyPrompt, setNearbyPrompt] = useState<{
+    id: string;
+    label: string;
+    action: string;
+    tone: 'cyan' | 'emerald' | 'amber' | 'violet';
+  } | null>(null);
   const handleFishingActionPressRef = useRef<() => void>(() => {});
   const handleFishingCancelWaitingRef = useRef<() => void>(() => {});
   const handleReturnToHubRef = useRef<() => void>(() => {});
@@ -746,9 +752,11 @@ export function App() {
     engine.setCanvasHelpers({ showGhostPreview, showReachRing });
     engine.setZoomMultiplier(zoomMultiplier);
     engine.setMode('title');
+    engine.setNearbyPromptCallback(setNearbyPrompt);
     engineRef.current = engine;
 
     return () => {
+      engine.setNearbyPromptCallback(null);
       engine.destroy();
       engineRef.current = null;
     };
@@ -1870,6 +1878,7 @@ export function App() {
             onFishingCancelWaiting={handleFishingCancelWaiting}
             onFishingJig={handleFishingJig}
             onSubscribeFishingFrame={handleSubscribeFishingFrame}
+            nearbyPrompt={nearbyPrompt}
             caughtFishSummary={caughtFishSummary}
             onDismissCaughtFish={() => setCaughtFishSummary(null)}
             pondCatchCard={pondCatchCard}

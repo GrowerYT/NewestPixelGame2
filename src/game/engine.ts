@@ -1346,6 +1346,65 @@ export class BlockgroveEngine {
     this.fishingMacroZoomMultiplier = Math.min(2.6, this.fishingMacroZoomMultiplier + nudge);
   }
 
+  private nearbyPromptCb: ((prompt: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null) => void) | null = null;
+  private lastNearbyPromptId: string | null = null;
+  private nextNearbyScanAtMs = 0;
+
+  public setNearbyPromptCallback(
+    cb: ((prompt: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null) => void) | null
+  ) {
+    this.nearbyPromptCb = cb;
+    this.lastNearbyPromptId = null;
+    this.nextNearbyScanAtMs = 0;
+  }
+
+  private stepNearbyPromptScan(nowMs: number) {
+    if (!this.nearbyPromptCb || !this.world) return;
+    if (nowMs < this.nextNearbyScanAtMs) return;
+    this.nextNearbyScanAtMs = nowMs + 160;
+    const cx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+    const cy = Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
+    const w = this.world;
+    let found: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null = null;
+    outer: for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = cx + dx;
+        const ty = cy + dy;
+        if (tx < 0 || ty < 0 || tx >= w.width || ty >= w.height) continue;
+        const fg = w.fg[ty * w.width + tx];
+        if (fg === ITEM_IDS.WORLD_CORE) {
+          found = { id: 'world_core', label: 'World Core', action: 'Tap to manage Homeworld', tone: 'cyan' };
+          break outer;
+        }
+        if (fg === ITEM_IDS.BIO_INFUSER) {
+          found = { id: 'bio_infuser', label: 'Aquamint Press', action: 'Tap to process fish', tone: 'emerald' };
+          break outer;
+        }
+        if (fg === ITEM_IDS.AQUARIUM_TANK) {
+          found = { id: 'aquarium', label: 'Aquarium Tank', action: 'Tap to view fish', tone: 'cyan' };
+          break outer;
+        }
+        if (fg === ITEM_IDS.FISHING_STATION) {
+          found = { id: 'fishing_station', label: 'Fishing Station', action: 'Tap to upgrade rods', tone: 'amber' };
+          break outer;
+        }
+        if (fg === ITEM_IDS.MANNEQUIN) {
+          found = { id: 'mannequin', label: 'Mannequin', action: 'Tap to swap outfit', tone: 'violet' };
+          break outer;
+        }
+        if (fg === ITEM_IDS.DISPLAY_BLOCK) {
+          found = { id: 'display_block', label: 'Display Block', action: 'Tap to showcase item', tone: 'amber' };
+          break outer;
+        }
+      }
+    }
+    const nextId = found?.id ?? null;
+    if (nextId !== this.lastNearbyPromptId) {
+      this.lastNearbyPromptId = nextId;
+      this.nearbyPromptCb(found);
+    }
+  }
+
   /**
    * Plays the 3-stage catch animation (Player rod yank + water splash + parabolic fish leap)
    * and fires `onHandoff(screenX, screenY)` right as the leaping fish reaches its apex so the
@@ -3894,6 +3953,7 @@ export class BlockgroveEngine {
       rp.renderY += (rp.y - rp.renderY) * rDamp;
     }
 
+    this.stepNearbyPromptScan(nowMs);
     // Step active fishing catch pull & water-leap animations + trigger HUD modal morph handoff
     if (this.catchRevealAnims.size > 0) {
       for (const [pid, anim] of this.catchRevealAnims.entries()) {

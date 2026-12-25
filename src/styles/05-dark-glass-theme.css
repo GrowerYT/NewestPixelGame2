@@ -382,4 +382,29 @@
   }
 }
 
+/* Crisp keyboard focus-visible rings & tactile feedback across Dark-Glass HUD */
+.hud-glass-btn:focus-visible,
+.hud-pixel-btn-cyan:focus-visible,
+.hud-pixel-btn-gold:focus-visible,
+.hud-hotbar-tray button:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
+.hud-glass-btn,
+.hud-glass-plate {
+  transition: transform 90ms ease-out, filter 120ms ease-out, border-color 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-glass-btn,
+  .hud-glass-plate,
+  .hud-pixel-btn-cyan,
+  .hud-pixel-btn-gold,
+  .hud-pixel-plate-shell {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 

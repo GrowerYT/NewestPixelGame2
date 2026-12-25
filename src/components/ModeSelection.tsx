@@ -413,6 +413,17 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
             slideDir === 'right' ? 'hub-subview-right' : 'hub-subview-left'
           }`}
         >
+          <button
+            type="button"
+            data-testid="hub-return-world-btn"
+            onClick={() => {
+              soundEngine.uiClick();
+              onEnterWorld(world?.name ?? 'HOME');
+            }}
+            className="fixed bottom-4 right-4 z-50 hud-glass-btn px-3.5 py-2 text-[11px] font-pixel font-bold uppercase tracking-wider text-[#ecfeff] cursor-pointer shadow-lg hover:brightness-110 active:scale-95"
+          >
+            Enter World →
+          </button>
           <HubMarketplacePage
             gems={gems}
             alterbits={alterbits}

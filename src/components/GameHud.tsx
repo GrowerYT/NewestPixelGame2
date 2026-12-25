@@ -232,6 +232,12 @@ interface GameHudProps {
   onFishingCancelWaiting?: () => void;
   onFishingJig?: () => void;
   onSubscribeFishingFrame?: (listener: (snap: FishingMinigameSnapshot) => void) => () => void;
+  nearbyPrompt?: {
+    id: string;
+    label: string;
+    action: string;
+    tone: 'cyan' | 'emerald' | 'amber' | 'violet';
+  } | null;
   caughtFishSummary?: CaughtFishSummary | null;
   onDismissCaughtFish?: () => void;
   onExitMineShaft: () => void;
@@ -437,6 +443,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onFishingCancelWaiting,
   onFishingJig,
   onSubscribeFishingFrame,
+  nearbyPrompt = null,
   caughtFishSummary = null,
   onDismissCaughtFish,
   onExitMineShaft,
@@ -1892,6 +1899,32 @@ export const GameHud: React.FC<GameHudProps> = ({
       {!caughtFishSummary && pondCatchCard && onDismissPondCatchCard && (
         <FishingCatchCard data={pondCatchCard} onDismiss={onDismissPondCatchCard} />
       )}
+
+      {/* Smart Context Pill (zero-jitter proximity hint for nearby machines/World Core) */}
+      {mode === 'playing' &&
+        !isFishingActive &&
+        activePanel === 'none' &&
+        !inspectInfo &&
+        nearbyPrompt && (
+          <div
+            data-testid="hud-context-pill"
+            className={`fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-1.5 rounded-full hud-glass-surface flex items-center gap-2 shadow-lg whitespace-nowrap ${
+              nearbyPrompt.tone === 'emerald'
+                ? 'border-[#34d399]/70 text-[#ecfdf5]'
+                : nearbyPrompt.tone === 'amber'
+                  ? 'border-[#fbbf24]/70 text-[#fef3c7]'
+                  : nearbyPrompt.tone === 'violet'
+                    ? 'border-[#c084fc]/70 text-[#f3e8ff]'
+                    : 'border-[#38bdf8]/70 text-[#e0f2fe]'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-current shrink-0" />
+            <span className="text-[11px] font-pixel font-bold uppercase tracking-wider">
+              {nearbyPrompt.label}
+            </span>
+            <span className="text-[11px] text-white/75">· {nearbyPrompt.action}</span>
+          </div>
+        )}
     </div>
   );
 };
