@@ -118,11 +118,14 @@ import {
   type DungeonHudSnapshot,
   type DungeonRunState,
 } from './dungeon/dungeonSimulation.ts';
-import type { GeneratedVoidTower } from './dungeon/dungeonGenerator.ts';
-import { drawModularDungeonEnemy } from './dungeon/dungeonEnemyRig.ts';
+import type { GeneratedVoidDungeon } from './dungeon/dungeonGenerator.ts';
+import { DUNGEON_ENEMY_SPECS } from './dungeon/dungeonCatalog.ts';
+import { drawModularDungeonEnemy, getEnemyHeadTopY } from './dungeon/dungeonEnemyRig.ts';
 import {
+  drawDungeonBrazier,
   drawDungeonCoinDrop,
   drawDungeonLootbox,
+  drawDungeonMotes,
   drawDungeonProjectile,
   drawDungeonTile,
 } from './dungeon/dungeonArt.ts';
@@ -1400,7 +1403,7 @@ export class BlockgroveEngine {
   private lastDungeonSnapPushMs = 0;
 
   public startDungeonRun(
-    generated: GeneratedVoidTower,
+    generated: GeneratedVoidDungeon,
     equipped: EquippedWearables | undefined,
     onSnapshot: (snap: DungeonHudSnapshot | null) => void
   ) {
@@ -1467,21 +1470,32 @@ export class BlockgroveEngine {
             this.terrainChunks.markTileDirty(tile.tx, tile.ty);
             const wx = tile.tx * TILE_SIZE + TILE_SIZE * 0.5;
             const wy = tile.ty * TILE_SIZE + TILE_SIZE * 0.5;
-            this.spawnSparks(wx, wy, 10, '#e879f9');
-            this.spawnRing(wx, wy, 38, '#a855f7', 0.42);
+            this.spawnSparks(wx, wy, 10, '#a5f3fc');
+            this.spawnRing(wx, wy, 38, '#67e8f9', 0.42);
           }
           soundEngine.breakBlock(ITEM_IDS.VOID_BARRIER);
           this.shakeTrauma = Math.min(0.6, this.shakeTrauma + 0.28);
           break;
-        case 'floor_clear':
+        case 'gate_sealed':
+          for (const tile of ev.tiles) {
+            this.terrainChunks.markTileDirty(tile.tx, tile.ty);
+            const wx = tile.tx * TILE_SIZE + TILE_SIZE * 0.5;
+            const wy = tile.ty * TILE_SIZE + TILE_SIZE * 0.5;
+            this.spawnSparks(wx, wy, 6, '#94a3b8');
+          }
+          soundEngine.placeBlock(ITEM_IDS.VOID_STONE_BRICK);
+          this.spawnPopup(pCx, pCy - 56, 'GATE SEALED', '#cbd5e1');
+          this.shakeTrauma = Math.min(0.45, this.shakeTrauma + 0.16);
+          break;
+        case 'room_clear':
           soundEngine.unlock();
-          this.spawnPopup(pCx, pCy - 56, `FLOOR ${ev.floorIndex + 1} CLEAR!`, '#c084fc');
+          this.spawnPopup(pCx, pCy - 56, `ROOM ${ev.roomIndex + 1} CLEAR!`, '#a5f3fc');
           break;
         case 'enemy_hit':
-          this.spawnSparks(ev.x, ev.y, ev.killed ? 14 : 6, ev.killed ? '#facc15' : '#e879f9');
+          this.spawnSparks(ev.x, ev.y, ev.killed ? 14 : 6, ev.killed ? '#facc15' : '#f8fafc');
           this.spawnPopup(ev.x, ev.y - 16, `-${ev.damage}`, ev.killed ? '#facc15' : '#f8fafc');
           if (ev.killed) {
-            this.spawnRing(ev.x, ev.y, ev.isBoss ? 56 : 30, '#c084fc', 0.36);
+            this.spawnRing(ev.x, ev.y, ev.isBoss ? 58 : 30, '#e2e8f0', 0.36);
             soundEngine.breakBlock(ITEM_IDS.VOID_STONE_BRICK);
             this.shakeTrauma = Math.min(0.65, this.shakeTrauma + (ev.isBoss ? 0.42 : 0.14));
           } else {
@@ -1502,17 +1516,17 @@ export class BlockgroveEngine {
           break;
         case 'coin_pickup':
           soundEngine.pickup();
-          this.spawnSparks(ev.x, ev.y, 4, '#c084fc');
+          this.spawnSparks(ev.x, ev.y, 4, '#a5f3fc');
           break;
         case 'boss_enrage':
           soundEngine.unlock();
-          this.spawnRing(ev.x, ev.y, 64, '#facc15', 0.52);
+          this.spawnRing(ev.x, ev.y, 68, '#facc15', 0.52);
           this.spawnPopup(ev.x, ev.y - 38, 'ENRAGED!', '#facc15');
           this.shakeTrauma = Math.min(0.7, this.shakeTrauma + 0.35);
           break;
         case 'exit_unlocked':
           soundEngine.gem();
-          this.spawnPopup(pCx, pCy - 72, 'EXIT UNLOCKED!', '#38bdf8');
+          this.spawnPopup(pCx, pCy - 72, 'EXIT UNLOCKED!', '#a5f3fc');
           break;
       }
     }
@@ -1537,10 +1551,10 @@ export class BlockgroveEngine {
       let dFound: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null = null;
       const distExit = Math.hypot(cx - this.dungeonRun.exitTile.tx, cy - this.dungeonRun.exitTile.ty);
       if (distExit <= 2.4) {
-        const unlocked = Boolean(this.dungeonRun.floorsCleared[this.dungeonRun.floors.length - 1]);
+        const unlocked = Boolean(this.dungeonRun.roomsCleared[this.dungeonRun.rooms.length - 1]);
         dFound = unlocked
           ? { id: 'void_exit_ready', label: 'Exit Portal', action: 'Press [E] or click to claim rewards', tone: 'cyan' }
-          : { id: 'void_exit_locked', label: 'Exit Locked', action: 'Defeat the Void Warden', tone: 'violet' };
+          : { id: 'void_exit_locked', label: 'Exit Locked', action: 'Defeat the Gilded Warden', tone: 'amber' };
       }
       const nextId = dFound?.id ?? null;
       if (nextId !== this.lastNearbyPromptId) {
@@ -4341,7 +4355,10 @@ export class BlockgroveEngine {
     // 1. Custom World Scenery Modulator Theme OR Biome-Aware Pixel-Art Sky & Multi-Layer Parallax Backdrop
     const family = this.world.worldFamily ?? 'temperate';
     const customScenery = this.world.sceneryTheme ?? 'baseline';
-    if (this.world.name === 'NEXUS') {
+    if (this.dungeonRun) {
+      ctx.fillStyle = '#040507';
+      ctx.fillRect(0, 0, w, h);
+    } else if (this.world.name === 'NEXUS') {
       drawNexusHyperspaceBackdrop(ctx, w, h, nowMs);
     } else if (customScenery !== 'baseline') {
       drawSceneryThemeBackdrop(ctx, w, h, nowMs, customScenery, cx, cy);
@@ -5468,20 +5485,31 @@ export class BlockgroveEngine {
       }
     }
 
-    // 5d-void. Void Tower Dungeon dynamic tiles, lootboxes, coin drops, and modular NPC enemies
+    // 5d-void. Void Dungeon dynamic props, gates, lootboxes, coin drops, and articulated TEX=2 creatures
     if (this.dungeonRun) {
       const run = this.dungeonRun;
-      const summitIdx = run.floors.length - 1;
-      const exitUnlocked = Boolean(run.floorsCleared[summitIdx]);
+      const bossIdx = run.rooms.length - 1;
+      const exitUnlocked = Boolean(run.roomsCleared[bossIdx]);
 
-      // Animated VOID_BARRIER & VOID_EXIT_PORTAL tiles (deferred from static terrain chunk cache)
+      // Drifting pale ash / silver Void motes inside the enclosed rooms
+      drawDungeonMotes(ctx, viewW, viewH, cx, cy, nowMs);
+
+      // Flickering pale-cyan Voidflame wall braziers (behind entities)
+      for (const b of run.braziers) {
+        const bx = b.tx * TILE_SIZE - cx;
+        const by = b.ty * TILE_SIZE - cy;
+        if (bx + TILE_SIZE < -80 || bx > viewW + 80 || by + TILE_SIZE < -80 || by > viewH + 80) continue;
+        drawDungeonBrazier(ctx, bx, by, nowMs, b.seed);
+      }
+
+      // Animated ornate obsidian VOID_BARRIER gates & VOID_EXIT_PORTAL (deferred from chunk cache)
       for (let ty = ty0; ty <= ty1; ty++) {
         for (let tx = tx0; tx <= tx1; tx++) {
           const fgId = this.world.fg[ty * ww + tx];
           if (fgId !== ITEM_IDS.VOID_BARRIER && fgId !== ITEM_IDS.VOID_EXIT_PORTAL) continue;
           const sx = tx * TILE_SIZE - cx;
           const sy = ty * TILE_SIZE - cy;
-          drawDungeonTile(ctx, fgId, sx, sy, nowMs);
+          drawDungeonTile(ctx, fgId, sx, sy, nowMs, tx, ty);
           if (fgId === ITEM_IDS.VOID_EXIT_PORTAL) {
             ctx.save();
             ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
@@ -5490,9 +5518,9 @@ export class BlockgroveEngine {
             const tw = Math.ceil(ctx.measureText(label).width) + 10;
             const lx = Math.round(sx + TILE_SIZE * 0.5 - tw * 0.5);
             const ly = Math.round(sy - 18);
-            ctx.fillStyle = 'rgba(9, 7, 26, 0.88)';
+            ctx.fillStyle = 'rgba(6, 7, 10, 0.9)';
             ctx.fillRect(lx, ly, tw, 14);
-            ctx.fillStyle = exitUnlocked ? '#38bdf8' : '#c084fc';
+            ctx.fillStyle = exitUnlocked ? '#a5f3fc' : '#facc15';
             ctx.fillText(label, sx + TILE_SIZE * 0.5, ly + 10);
             ctx.restore();
           }
@@ -5514,7 +5542,7 @@ export class BlockgroveEngine {
             ctx.save();
             ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
             ctx.textAlign = 'center';
-            ctx.fillStyle = 'rgba(9, 7, 26, 0.86)';
+            ctx.fillStyle = 'rgba(6, 7, 10, 0.9)';
             ctx.fillRect(bx + 2, by - 12, TILE_SIZE - 4, 12);
             ctx.fillStyle = '#fde047';
             ctx.fillText('HIT TO OPEN', bx + TILE_SIZE * 0.5, by - 3);
@@ -5531,25 +5559,13 @@ export class BlockgroveEngine {
         drawDungeonCoinDrop(ctx, coin, coinSx, coinSy, nowMs);
       }
 
-      // Modular Body-Parts Enemy NPCs
+      // Articulated TEX=2 Creature Enemy NPCs
       for (const enemy of run.enemies) {
         if (enemy.state === 'dead') continue;
         const ex = enemy.x - cx;
         const ey = enemy.y - cy;
-        if (ex + enemy.width < -40 || ex > viewW + 40 || ey + enemy.height < -60 || ey > viewH + 40) continue;
+        if (ex + enemy.width < -48 || ex > viewW + 48 || ey + enemy.height < -68 || ey > viewH + 48) continue;
         drawModularDungeonEnemy(ctx, enemy, ex, ey, nowMs);
-        if (enemy.type === 'void_warden') {
-          ctx.save();
-          ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
-          ctx.textAlign = 'center';
-          const tag = enemy.enraged ? 'VOID WARDEN · ENRAGED' : 'VOID WARDEN';
-          const tw = Math.ceil(ctx.measureText(tag).width) + 10;
-          ctx.fillStyle = 'rgba(9, 7, 26, 0.9)';
-          ctx.fillRect(Math.round(ex + enemy.width * 0.5 - tw * 0.5), Math.round(ey - 30), tw, 13);
-          ctx.fillStyle = enemy.enraged ? '#facc15' : '#e879f9';
-          ctx.fillText(tag, ex + enemy.width * 0.5, ey - 20);
-          ctx.restore();
-        }
       }
     }
 
@@ -5731,22 +5747,22 @@ export class BlockgroveEngine {
       if (this.dungeonRun) {
         if (this.dungeonRun.slashAnimSec > 0) {
           const slashT = 1 - Math.max(0, Math.min(1, this.dungeonRun.slashAnimSec / 0.16));
-          const sx = renderBodyX - cx + PLAYER_WIDTH * 0.5 + this.dungeonRun.slashFacing * 24;
-          const sy = renderBodyY - cy + PLAYER_HEIGHT * 0.6;
+          const sx = renderBodyX - cx + PLAYER_WIDTH * 0.5 + this.dungeonRun.slashFacing * 26;
+          const sy = renderBodyY - cy + PLAYER_HEIGHT * 0.56;
           ctx.save();
           ctx.translate(sx, sy);
           ctx.scale(this.dungeonRun.slashFacing, 1);
           ctx.globalAlpha = 1 - slashT * 0.85;
-          ctx.strokeStyle = this.dungeonRun.gearBonusDamage > 0 ? '#fde047' : '#e0f2fe';
+          ctx.strokeStyle = this.dungeonRun.gearBonusDamage > 0 ? '#fde047' : '#f8fafc';
           ctx.lineWidth = 6 - slashT * 3;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(0, 0, 34 + slashT * 8, -1.15, 0.95);
+          ctx.arc(0, 0, 38 + slashT * 8, -1.15, 0.95);
           ctx.stroke();
-          ctx.strokeStyle = '#c084fc';
+          ctx.strokeStyle = this.dungeonRun.gearBonusDamage > 0 ? '#f59e0b' : '#a5f3fc';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.arc(0, 0, 28 + slashT * 8, -0.95, 0.8);
+          ctx.arc(0, 0, 31 + slashT * 8, -0.95, 0.8);
           ctx.stroke();
           ctx.restore();
         }
@@ -6936,6 +6952,86 @@ export class BlockgroveEngine {
         const bx = Math.max(8, Math.min(Math.max(8, w - bw - 8), rawBx));
         const by = Math.max(8, Math.round(sb.screenY - bh - 8));
         ctx.drawImage(banner, bx, by, bw, bh);
+      }
+      ctx.restore();
+    }
+
+    // 9a. Crisp HiDPI screen-space floating enemy health plates (always-visible HP bar; name & HP when nearby/damaged/boss)
+    if (this.dungeonRun && this.dungeonRun.enemies.length > 0) {
+      const pCx = this.body.x + PLAYER_WIDTH * 0.5;
+      const pCy = this.body.y + PLAYER_HEIGHT * 0.5;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const enemy of this.dungeonRun.enemies) {
+        if (enemy.state === 'dead') continue;
+        const ex = enemy.x + enemy.width * 0.5;
+        const ey = enemy.y + enemy.height * 0.5;
+        const headY = getEnemyHeadTopY(enemy);
+        const sx = (ex - cx) * viewScale;
+        const sy = (headY - cy) * viewScale - 8;
+        if (sx < -80 || sx > w + 80 || sy < -60 || sy > h + 60) continue;
+
+        const spec = DUNGEON_ENEMY_SPECS[enemy.type];
+        const dist = Math.hypot(ex - pCx, ey - pCy);
+        const showDetails = spec.isBoss || enemy.hp < enemy.maxHp || dist <= 280;
+        const ratio = Math.max(0, Math.min(1, enemy.hp / Math.max(1, enemy.maxHp)));
+
+        const barW = spec.isBoss ? 86 : 56;
+        const barH = spec.isBoss ? 8 : 6;
+        const barX = Math.round(sx - barW * 0.5);
+        const barY = Math.round(sy - barH);
+
+        // Dark outer frame + recessed track + color-matched fill
+        ctx.fillStyle = 'rgba(5, 6, 8, 0.92)';
+        ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+        ctx.fillStyle = '#181c24';
+        ctx.fillRect(barX, barY, barW, barH);
+        const fillW = Math.round(barW * ratio);
+        if (fillW > 0) {
+          ctx.fillStyle = enemy.enraged ? '#facc15' : spec.secondaryHex;
+          ctx.fillRect(barX, barY, fillW, barH);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.fillRect(barX, barY, fillW, 2);
+        }
+
+        let topY = barY - 4;
+        if (showDetails) {
+          const title = enemy.enraged ? `${spec.label} · ENRAGED` : spec.label;
+          const hpText = `${Math.ceil(enemy.hp)}/${enemy.maxHp}`;
+          const label = `${title}  ${hpText}`;
+          ctx.font = COSMIC_CANVAS_FONTS.mono(spec.isBoss ? 10 : 9, 700);
+          const tw = Math.ceil(ctx.measureText(label).width) + 12;
+          const ph = spec.isBoss ? 16 : 14;
+          const px = Math.round(sx - tw * 0.5);
+          const py = Math.round(topY - ph);
+          ctx.fillStyle = 'rgba(7, 9, 13, 0.88)';
+          ctx.fillRect(px, py, tw, ph);
+          ctx.strokeStyle = enemy.enraged ? 'rgba(250, 204, 21, 0.75)' : `${spec.secondaryHex}aa`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, tw - 1, ph - 1);
+          ctx.fillStyle = enemy.enraged ? '#fef08a' : '#f8fafc';
+          ctx.fillText(label, Math.round(sx), Math.round(py + ph * 0.5 + 0.5));
+          topY = py - 4;
+        }
+
+        // Pulsing windup "!" telegraph badge
+        if (enemy.state === 'windup') {
+          const pulse = 1 + Math.sin(nowMs * 0.025) * 0.14;
+          const badgeR = Math.round(9 * pulse);
+          const by = Math.round(topY - badgeR - 2);
+          ctx.fillStyle = '#07080c';
+          ctx.beginPath();
+          ctx.arc(Math.round(sx), by, badgeR + 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = spec.projectileHex;
+          ctx.beginPath();
+          ctx.arc(Math.round(sx), by, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = COSMIC_CANVAS_FONTS.mono(11, 700);
+          ctx.fillStyle = '#0a0712';
+          ctx.fillText('!', Math.round(sx), by + 0.5);
+        }
       }
       ctx.restore();
     }

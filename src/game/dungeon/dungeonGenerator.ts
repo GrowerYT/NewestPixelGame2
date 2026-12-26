@@ -9,29 +9,35 @@ import {
 } from './dungeonCatalog.ts';
 
 // ============================================================================
-// VOID TOWER DUNGEON — Procedural 6-Floor Bottom-Up Vertical Tower Generator
-// Width: 22 tiles | Floor height: 10 tiles | Total height: 64 tiles
-// Floor 0 (bottom, F1) -> Floors 1..4 (shuffled templates) -> Floor 5 (Summit)
+// VOID DUNGEON — Procedural 6-Room Left-to-Right Horizontal Gauntlet Generator
+// Height: 14 tiles (ceilingY = 1, floorY = 12, 10 tiles open interior height)
+// Room 1 (Entry Hall, 20w) -> Rooms 2..5 (Shuffled, 18..24w) -> Room 6 (Boss, 26w)
+// Fully enclosed monochrome Void masonry with tall vertical VOID_BARRIER gates.
 // ============================================================================
 
-export const DUNGEON_WIDTH = 22;
-export const DUNGEON_FLOOR_HEIGHT = 10;
-export const DUNGEON_FLOOR_COUNT = 6;
-export const DUNGEON_HEIGHT = DUNGEON_FLOOR_COUNT * DUNGEON_FLOOR_HEIGHT + 4;
+export const DUNGEON_ROOM_COUNT = 6;
+export const DUNGEON_HEIGHT = 14;
+export const DUNGEON_CEILING_Y = 1;
+export const DUNGEON_FLOOR_Y = 12;
+export const DUNGEON_GATE_HEIGHT = 4;
 
-export interface DungeonFloorMeta {
-  floorIndex: number; // 0 = bottom spawn (F1), 5 = top summit (F6)
+export interface DungeonRoomMeta {
+  roomIndex: number; // 0 = Entry Hall (left), 5 = Boss Sanctum (right)
   templateId: string;
-  baseY: number; // walkable floor tile row (solid)
-  ceilingY: number; // ceiling row containing the 3-tile VOID_BARRIER (except Summit)
-  barrierTiles: Array<{ tx: number; ty: number }>;
+  startX: number; // inclusive interior left tile column
+  endX: number; // inclusive interior right tile column
+  floorY: number; // solid floor slab row
+  ceilingY: number; // solid ceiling slab row
+  entryGateTiles: Array<{ tx: number; ty: number }>; // left doorway sealed one-way once player enters
+  exitGateTiles: Array<{ tx: number; ty: number }>; // right doorway shattered when room is cleared
+  entrySealed: boolean;
   enemyIds: string[];
 }
 
 export interface DungeonEnemySpawn {
   id: string;
   type: DungeonEnemyType;
-  floorIndex: number;
+  roomIndex: number;
   x: number;
   y: number;
   hp: number;
@@ -42,153 +48,169 @@ export interface DungeonEnemySpawn {
 
 export interface DungeonLootboxSpawn {
   id: string;
-  floorIndex: number;
+  roomIndex: number;
   tx: number;
   ty: number;
 }
 
-export interface GeneratedVoidTower {
+export interface DungeonBrazierSpawn {
+  tx: number;
+  ty: number;
+  seed: number;
+}
+
+export interface GeneratedVoidDungeon {
   world: WorldState;
-  floors: DungeonFloorMeta[];
+  rooms: DungeonRoomMeta[];
   spawnTile: { tx: number; ty: number };
   exitTile: { tx: number; ty: number };
   initialEnemies: DungeonEnemySpawn[];
   initialLootboxes: DungeonLootboxSpawn[];
+  initialBraziers: DungeonBrazierSpawn[];
 }
 
-interface RoomTemplate {
+interface HorizontalRoomTemplate {
   id: string;
-  platforms: Array<{ x1: number; x2: number; dy: number }>;
-  lootboxAnchors: Array<{ tx: number; dy: number }>;
-  enemySlots: Array<{ tx: number; dy: number; pool: DungeonEnemyType[] }>;
+  width: number;
+  platforms: Array<{ dx1: number; dx2: number; dy: number }>;
+  lootboxAnchors: Array<{ dx: number; dy: number }>;
+  enemySlots: Array<{ dx: number; dy: number; pool: DungeonEnemyType[] }>;
 }
 
-const ROOM_TEMPLATES: readonly RoomTemplate[] = [
+const ROOM_TEMPLATES: readonly HorizontalRoomTemplate[] = [
   {
-    id: 'twin_pillars',
+    id: 'obsidian_crossing',
+    width: 20,
     platforms: [
-      { x1: 3, x2: 7, dy: 3 },
-      { x1: 14, x2: 18, dy: 3 },
-      { x1: 8, x2: 13, dy: 4 },
-      { x1: 14, x2: 18, dy: 6 },
-      { x1: 8, x2: 13, dy: 7 },
+      { dx1: 4, dx2: 8, dy: 3 },
+      { dx1: 11, dx2: 15, dy: 3 },
+      { dx1: 8, dx2: 12, dy: 6 },
+    ],
+    lootboxAnchors: [{ dx: 10, dy: 7 }],
+    enemySlots: [
+      { dx: 7, dy: 1, pool: ['void_stalker', 'void_golem'] },
+      { dx: 13, dy: 1, pool: ['void_leaper', 'void_siphon'] },
+      { dx: 10, dy: 7, pool: ['void_wisp'] },
+    ],
+  },
+  {
+    id: 'iron_bridge_hall',
+    width: 22,
+    platforms: [
+      { dx1: 5, dx2: 16, dy: 3 },
+      { dx1: 2, dx2: 6, dy: 6 },
+      { dx1: 15, dx2: 19, dy: 6 },
     ],
     lootboxAnchors: [
-      { tx: 4, dy: 4 },
-      { tx: 17, dy: 7 },
+      { dx: 4, dy: 7 },
+      { dx: 17, dy: 7 },
     ],
     enemySlots: [
-      { tx: 6, dy: 1, pool: ['void_stalker', 'void_golem'] },
-      { tx: 15, dy: 1, pool: ['void_leaper', 'void_siphon'] },
-      { tx: 11, dy: 5, pool: ['void_wisp'] },
+      { dx: 8, dy: 4, pool: ['void_stalker', 'void_leaper'] },
+      { dx: 14, dy: 4, pool: ['void_siphon', 'void_golem'] },
+      { dx: 11, dy: 1, pool: ['void_wisp', 'void_stalker'] },
     ],
   },
   {
-    id: 'bridge_gauntlet',
+    id: 'split_catacomb',
+    width: 18,
     platforms: [
-      { x1: 5, x2: 16, dy: 3 },
-      { x1: 2, x2: 6, dy: 6 },
-      { x1: 15, x2: 19, dy: 6 },
-      { x1: 9, x2: 12, dy: 7 },
+      { dx1: 3, dx2: 6, dy: 3 },
+      { dx1: 11, dx2: 14, dy: 3 },
+      { dx1: 6, dx2: 11, dy: 5 },
+    ],
+    lootboxAnchors: [{ dx: 9, dy: 6 }],
+    enemySlots: [
+      { dx: 6, dy: 1, pool: ['void_leaper', 'void_stalker'] },
+      { dx: 12, dy: 1, pool: ['void_golem', 'void_siphon'] },
+      { dx: 13, dy: 4, pool: ['void_wisp'] },
+    ],
+  },
+  {
+    id: 'stepped_vault',
+    width: 24,
+    platforms: [
+      { dx1: 4, dx2: 8, dy: 2 },
+      { dx1: 10, dx2: 14, dy: 4 },
+      { dx1: 16, dx2: 20, dy: 2 },
+      { dx1: 9, dx2: 15, dy: 7 },
+    ],
+    lootboxAnchors: [{ dx: 12, dy: 8 }],
+    enemySlots: [
+      { dx: 6, dy: 3, pool: ['void_stalker', 'void_leaper'] },
+      { dx: 12, dy: 5, pool: ['void_golem', 'void_siphon'] },
+      { dx: 18, dy: 3, pool: ['void_wisp', 'void_stalker'] },
+    ],
+  },
+  {
+    id: 'pillar_gallery',
+    width: 20,
+    platforms: [
+      { dx1: 3, dx2: 7, dy: 3 },
+      { dx1: 12, dx2: 16, dy: 3 },
+      { dx1: 7, dx2: 12, dy: 6 },
     ],
     lootboxAnchors: [
-      { tx: 3, dy: 7 },
-      { tx: 18, dy: 7 },
+      { dx: 5, dy: 4 },
+      { dx: 14, dy: 4 },
     ],
     enemySlots: [
-      { tx: 8, dy: 4, pool: ['void_stalker', 'void_leaper'] },
-      { tx: 14, dy: 4, pool: ['void_siphon', 'void_golem'] },
-      { tx: 10, dy: 1, pool: ['void_stalker', 'void_golem'] },
+      { dx: 10, dy: 1, pool: ['void_golem', 'void_stalker'] },
+      { dx: 15, dy: 1, pool: ['void_leaper', 'void_siphon'] },
+      { dx: 9, dy: 7, pool: ['void_wisp'] },
     ],
   },
   {
-    id: 'split_alcoves',
+    id: 'high_catwalk',
+    width: 22,
     platforms: [
-      { x1: 2, x2: 6, dy: 3 },
-      { x1: 15, x2: 19, dy: 3 },
-      { x1: 8, x2: 13, dy: 4 },
-      { x1: 15, x2: 18, dy: 6 },
-      { x1: 8, x2: 13, dy: 7 },
+      { dx1: 3, dx2: 8, dy: 3 },
+      { dx1: 13, dx2: 18, dy: 3 },
+      { dx1: 6, dx2: 15, dy: 6 },
     ],
-    lootboxAnchors: [
-      { tx: 3, dy: 4 },
-      { tx: 17, dy: 7 },
-    ],
+    lootboxAnchors: [{ dx: 11, dy: 7 }],
     enemySlots: [
-      { tx: 4, dy: 4, pool: ['void_wisp', 'void_siphon'] },
-      { tx: 17, dy: 4, pool: ['void_wisp', 'void_leaper'] },
-      { tx: 11, dy: 5, pool: ['void_golem', 'void_stalker'] },
-    ],
-  },
-  {
-    id: 'stepped_arena',
-    platforms: [
-      { x1: 3, x2: 8, dy: 2 },
-      { x1: 10, x2: 14, dy: 4 },
-      { x1: 15, x2: 19, dy: 6 },
-      { x1: 6, x2: 12, dy: 7 },
-    ],
-    lootboxAnchors: [{ tx: 18, dy: 7 }],
-    enemySlots: [
-      { tx: 5, dy: 3, pool: ['void_stalker', 'void_leaper'] },
-      { tx: 12, dy: 5, pool: ['void_golem', 'void_siphon'] },
-      { tx: 16, dy: 1, pool: ['void_wisp', 'void_stalker'] },
-    ],
-  },
-  {
-    id: 'pillar_pit',
-    platforms: [
-      { x1: 3, x2: 7, dy: 3 },
-      { x1: 14, x2: 18, dy: 3 },
-      { x1: 8, x2: 13, dy: 4 },
-      { x1: 2, x2: 6, dy: 6 },
-      { x1: 8, x2: 13, dy: 7 },
-    ],
-    lootboxAnchors: [
-      { tx: 5, dy: 4 },
-      { tx: 16, dy: 4 },
-    ],
-    enemySlots: [
-      { tx: 11, dy: 1, pool: ['void_golem', 'void_stalker'] },
-      { tx: 4, dy: 7, pool: ['void_leaper', 'void_siphon'] },
-      { tx: 11, dy: 8, pool: ['void_wisp'] },
-    ],
-  },
-  {
-    id: 'high_perch',
-    platforms: [
-      { x1: 2, x2: 7, dy: 3 },
-      { x1: 14, x2: 19, dy: 3 },
-      { x1: 6, x2: 15, dy: 5 },
-      { x1: 9, x2: 12, dy: 7 },
-    ],
-    lootboxAnchors: [{ tx: 11, dy: 6 }],
-    enemySlots: [
-      { tx: 4, dy: 4, pool: ['void_leaper', 'void_stalker'] },
-      { tx: 17, dy: 4, pool: ['void_siphon', 'void_wisp'] },
-      { tx: 10, dy: 1, pool: ['void_golem'] },
+      { dx: 5, dy: 4, pool: ['void_leaper', 'void_stalker'] },
+      { dx: 16, dy: 4, pool: ['void_siphon', 'void_wisp'] },
+      { dx: 11, dy: 1, pool: ['void_golem'] },
     ],
   },
 ];
 
-function setTile(world: WorldState, tx: number, ty: number, id: number): void {
+function setFg(world: WorldState, tx: number, ty: number, id: number): void {
   if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return;
   world.fg[ty * world.width + tx] = id;
 }
 
-export function generateVoidTowerDungeon(rng: () => number = Math.random): GeneratedVoidTower {
-  const width = DUNGEON_WIDTH;
+function setBg(world: WorldState, tx: number, ty: number, id: number): void {
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return;
+  world.bg[ty * world.width + tx] = id;
+}
+
+export function generateVoidDungeon(rng: () => number = Math.random): GeneratedVoidDungeon {
+  const chosenMiddle: HorizontalRoomTemplate[] = [];
+  let lastTemplateId = '';
+  for (let i = 0; i < DUNGEON_ROOM_COUNT - 2; i++) {
+    const candidates = ROOM_TEMPLATES.filter((t) => t.id !== lastTemplateId);
+    const chosen = candidates[Math.floor(rng() * candidates.length)] ?? ROOM_TEMPLATES[0];
+    lastTemplateId = chosen.id;
+    chosenMiddle.push(chosen);
+  }
+
+  const roomWidths = [20, ...chosenMiddle.map((t) => t.width), 26];
+  // Outer walls + 1-tile dividing walls between adjacent rooms
+  const totalWidth = roomWidths.reduce((sum, w) => sum + w, 0) + (DUNGEON_ROOM_COUNT + 1);
   const height = DUNGEON_HEIGHT;
-  const totalTiles = width * height;
+  const totalTiles = totalWidth * height;
   const fg = new Array<number>(totalTiles).fill(0);
   const bg = new Array<number>(totalTiles).fill(0);
 
   const world: WorldState = {
-    name: `VOID_TOWER_${Math.floor(rng() * 100000)}`,
+    name: `VOID_DUNGEON_${Math.floor(rng() * 100000)}`,
     seed: Math.floor(rng() * 1_000_000),
-    spawnX: 4,
-    spawnY: height - 4,
-    width,
+    spawnX: 3,
+    spawnY: DUNGEON_FLOOR_Y - 2,
+    width: totalWidth,
     height,
     fg,
     bg,
@@ -196,68 +218,104 @@ export function generateVoidTowerDungeon(rng: () => number = Math.random): Gener
     worldLock: null,
     revision: 1,
     worldKind: 'rift',
-    sceneryTheme: 'nebula_drift',
+    sceneryTheme: 'baseline',
   };
 
-  // Build outer walls & roof
+  // Fill entire interior with enclosed monochrome Void background wall
   for (let y = 0; y < height; y++) {
-    setTile(world, 0, y, ITEM_IDS.VOID_STONE_BRICK);
-    setTile(world, width - 1, y, ITEM_IDS.VOID_STONE_BRICK);
-  }
-  for (let x = 0; x < width; x++) {
-    setTile(world, x, 0, ITEM_IDS.VOID_STONE_BRICK);
-    setTile(world, x, height - 1, ITEM_IDS.VOID_STONE_BRICK);
+    for (let x = 0; x < totalWidth; x++) {
+      setBg(world, x, y, ITEM_IDS.VOID_BG_WALL);
+    }
   }
 
-  const floors: DungeonFloorMeta[] = [];
+  // Outer shell roof & floor rows
+  for (let x = 0; x < totalWidth; x++) {
+    setFg(world, x, 0, ITEM_IDS.VOID_STONE_BRICK);
+    setFg(world, x, DUNGEON_CEILING_Y, ITEM_IDS.VOID_ARCH_CAP);
+    const floorTile =
+      x % 7 === 0
+        ? ITEM_IDS.VOID_RUNE_FLOOR
+        : x % 5 === 0
+          ? ITEM_IDS.VOID_CRACKED_SLAB
+          : ITEM_IDS.VOID_FLOOR_CAP;
+    setFg(world, x, DUNGEON_FLOOR_Y, floorTile);
+    setFg(world, x, height - 1, ITEM_IDS.VOID_STONE_BRICK);
+  }
+  // Outer left & right vertical shell walls
+  for (let y = 0; y < height; y++) {
+    setFg(world, 0, y, ITEM_IDS.VOID_STONE_BRICK);
+    setFg(world, totalWidth - 1, y, ITEM_IDS.VOID_STONE_BRICK);
+  }
+
+  const rooms: DungeonRoomMeta[] = [];
   const initialEnemies: DungeonEnemySpawn[] = [];
   const initialLootboxes: DungeonLootboxSpawn[] = [];
+  const initialBraziers: DungeonBrazierSpawn[] = [];
   let enemySeq = 0;
   let lootSeq = 0;
-  let lastTemplateId = '';
+  let brazierSeq = 0;
+  let cursorX = 1; // interior start of Room 0
 
-  const pickMiddleTemplate = (): RoomTemplate => {
-    const candidates = ROOM_TEMPLATES.filter((t) => t.id !== lastTemplateId);
-    const chosen = candidates[Math.floor(rng() * candidates.length)] ?? ROOM_TEMPLATES[0];
-    lastTemplateId = chosen.id;
-    return chosen;
-  };
-
-  for (let f = 0; f < DUNGEON_FLOOR_COUNT; f++) {
-    // Bottom-up floor coordinates: F0 sits near bottom, F5 near top
-    const baseY = height - 2 - f * DUNGEON_FLOOR_HEIGHT;
-    const ceilingY = baseY - DUNGEON_FLOOR_HEIGHT;
-    const barrierTiles: Array<{ tx: number; ty: number }> = [];
+  for (let r = 0; r < DUNGEON_ROOM_COUNT; r++) {
+    const rw = roomWidths[r];
+    const startX = cursorX;
+    const endX = cursorX + rw - 1;
+    const entryGateTiles: Array<{ tx: number; ty: number }> = [];
+    const exitGateTiles: Array<{ tx: number; ty: number }> = [];
     const enemyIds: string[] = [];
 
-    // Floor slab (except F0 which sits on outer bedrock floor, we still fill solidly)
-    for (let x = 1; x < width - 1; x++) {
-      // Leave a centered 3-tile shaft opening matching previous floor's barrier
-      if (f > 0 && x >= 9 && x <= 11) {
-        continue;
-      }
-      setTile(world, x, baseY, ITEM_IDS.VOID_STONE_BRICK);
-    }
-
-    // Ceiling barrier for floors F0..F4 (shatters when floor is cleared)
-    if (f < DUNGEON_FLOOR_COUNT - 1) {
-      for (let x = 9; x <= 11; x++) {
-        setTile(world, x, ceilingY, ITEM_IDS.VOID_BARRIER);
-        barrierTiles.push({ tx: x, ty: ceilingY });
+    // Left dividing wall tiles (already built as previous room's right wall)
+    if (r > 0) {
+      const gateX = startX - 1;
+      for (let ty = DUNGEON_FLOOR_Y - DUNGEON_GATE_HEIGHT; ty < DUNGEON_FLOOR_Y; ty++) {
+        entryGateTiles.push({ tx: gateX, ty });
       }
     }
 
-    let templateId = 'spawn_base';
-    if (f === 0) {
-      // Floor 1 (Spawn Base): reachable <=3-tile climb up to the x=9..11 ceiling shaft + starter enemies
-      templateId = 'spawn_base';
-      for (let x = 2; x <= 6; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 14; x <= 19; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 8; x <= 12; x++) setTile(world, x, baseY - 4, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 14; x <= 18; x++) setTile(world, x, baseY - 6, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 8; x <= 12; x++) setTile(world, x, baseY - 7, ITEM_IDS.VOID_STONE_BRICK);
+    // Right dividing wall + 4-tile-tall vertical VOID_BARRIER gate (except after Boss room)
+    if (r < DUNGEON_ROOM_COUNT - 1) {
+      const wallX = endX + 1;
+      for (let y = DUNGEON_CEILING_Y; y <= DUNGEON_FLOOR_Y; y++) {
+        if (y >= DUNGEON_FLOOR_Y - DUNGEON_GATE_HEIGHT && y < DUNGEON_FLOOR_Y) {
+          setFg(world, wallX, y, ITEM_IDS.VOID_BARRIER);
+          exitGateTiles.push({ tx: wallX, ty: y });
+        } else {
+          setFg(world, wallX, y, ITEM_IDS.VOID_STONE_BRICK);
+        }
+      }
+    }
 
-      const spawnTypes: DungeonEnemyType[] = rng() < 0.5 ? ['void_stalker'] : ['void_stalker', 'void_leaper'];
+    // Uniform interior enclosed architecture: vault ribs, pillars, banners, murals, braziers
+    for (let x = startX; x <= endX; x++) {
+      setBg(world, x, DUNGEON_CEILING_Y + 1, ITEM_IDS.VOID_BG_VAULT_RIB);
+    }
+    const pillarCols = [startX + 2, endX - 2];
+    for (const px of pillarCols) {
+      for (let y = DUNGEON_CEILING_Y + 2; y < DUNGEON_FLOOR_Y; y++) {
+        setBg(world, px, y, ITEM_IDS.VOID_BG_PILLAR);
+      }
+      initialBraziers.push({ tx: px, ty: DUNGEON_FLOOR_Y - 5, seed: ++brazierSeq });
+    }
+    const midX = Math.floor((startX + endX) * 0.5);
+    if (rw >= 20) {
+      setBg(world, midX, DUNGEON_CEILING_Y + 3, ITEM_IDS.VOID_BG_RUNE_MURAL);
+      setBg(world, startX + 5, DUNGEON_CEILING_Y + 3, ITEM_IDS.VOID_BG_BANNER);
+      setBg(world, endX - 5, DUNGEON_CEILING_Y + 3, ITEM_IDS.VOID_BG_BANNER);
+      initialBraziers.push({ tx: midX, ty: DUNGEON_FLOOR_Y - 5, seed: ++brazierSeq });
+    } else {
+      setBg(world, midX, DUNGEON_CEILING_Y + 3, ITEM_IDS.VOID_BG_BANNER);
+    }
+
+    // Room contents: Entry Hall (R0), shuffled middle rooms (R1..R4), Boss Sanctum (R5)
+    let templateId = 'entry_hall';
+    if (r === 0) {
+      templateId = 'entry_hall';
+      // Safe left spawn buffer (startX..startX+7 clear of enemies) + climbable iron deck
+      for (let x = startX + 10; x <= startX + 15; x++) {
+        setFg(world, x, DUNGEON_FLOOR_Y - 3, ITEM_IDS.VOID_PLATFORM_BRIDGE);
+      }
+      const spawnTypes: DungeonEnemyType[] =
+        rng() < 0.5 ? ['void_stalker'] : ['void_stalker', 'void_leaper'];
       spawnTypes.forEach((etype, idx) => {
         const spec = DUNGEON_ENEMY_SPECS[etype];
         const eid = `d_enemy_${++enemySeq}`;
@@ -265,30 +323,34 @@ export function generateVoidTowerDungeon(rng: () => number = Math.random): Gener
         initialEnemies.push({
           id: eid,
           type: etype,
-          floorIndex: f,
-          x: (14 + idx * 3) * TILE_SIZE,
-          y: (baseY - 2) * TILE_SIZE,
-          hp: scaleEnemyHp(spec.baseHp, f),
-          maxHp: scaleEnemyHp(spec.baseHp, f),
-          damage: scaleEnemyDamage(spec.baseDamage, f),
+          roomIndex: r,
+          x: (startX + 11 + idx * 4) * TILE_SIZE,
+          y: DUNGEON_FLOOR_Y * TILE_SIZE - spec.height,
+          hp: scaleEnemyHp(spec.baseHp, r),
+          maxHp: scaleEnemyHp(spec.baseHp, r),
+          damage: scaleEnemyDamage(spec.baseDamage, r),
           armorPct: spec.armorPct,
         });
       });
-
-      if (rng() < 0.55) {
+      if (rng() < 0.6) {
         initialLootboxes.push({
           id: `d_loot_${++lootSeq}`,
-          floorIndex: f,
-          tx: 17,
-          ty: baseY - 4,
+          roomIndex: r,
+          tx: startX + 13,
+          ty: DUNGEON_FLOOR_Y - 4,
         });
       }
-    } else if (f === DUNGEON_FLOOR_COUNT - 1) {
-      // Floor 6 (Summit Sanctum): Boss Arena + Void Exit Portal
-      templateId = 'summit_sanctum';
-      for (let x = 3; x <= 7; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 14; x <= 18; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 9; x <= 12; x++) setTile(world, x, baseY - 6, ITEM_IDS.VOID_STONE_BRICK);
+    } else if (r === DUNGEON_ROOM_COUNT - 1) {
+      templateId = 'boss_sanctum';
+      for (let x = startX + 4; x <= startX + 8; x++) {
+        setFg(world, x, DUNGEON_FLOOR_Y - 3, ITEM_IDS.VOID_PLATFORM_BRIDGE);
+      }
+      for (let x = startX + 14; x <= startX + 18; x++) {
+        setFg(world, x, DUNGEON_FLOOR_Y - 3, ITEM_IDS.VOID_PLATFORM_BRIDGE);
+      }
+      for (let x = startX + 9; x <= startX + 13; x++) {
+        setFg(world, x, DUNGEON_FLOOR_Y - 6, ITEM_IDS.VOID_PLATFORM_BRIDGE);
+      }
 
       const wardenSpec = DUNGEON_ENEMY_SPECS.void_warden;
       const eid = `d_enemy_${++enemySeq}`;
@@ -296,23 +358,25 @@ export function generateVoidTowerDungeon(rng: () => number = Math.random): Gener
       initialEnemies.push({
         id: eid,
         type: 'void_warden',
-        floorIndex: f,
-        x: 11 * TILE_SIZE,
-        y: (baseY - 3) * TILE_SIZE,
-        hp: scaleEnemyHp(wardenSpec.baseHp, f),
-        maxHp: scaleEnemyHp(wardenSpec.baseHp, f),
-        damage: scaleEnemyDamage(wardenSpec.baseDamage, f),
+        roomIndex: r,
+        x: (startX + 16) * TILE_SIZE,
+        y: DUNGEON_FLOOR_Y * TILE_SIZE - wardenSpec.height,
+        hp: scaleEnemyHp(wardenSpec.baseHp, r),
+        maxHp: scaleEnemyHp(wardenSpec.baseHp, r),
+        damage: scaleEnemyDamage(wardenSpec.baseDamage, r),
         armorPct: wardenSpec.armorPct,
       });
 
-      setTile(world, 10, baseY - 7, ITEM_IDS.VOID_EXIT_PORTAL);
+      // Exit Portal anchored on the far right of the Boss Sanctum
+      const exitTx = endX - 3;
+      const exitTy = DUNGEON_FLOOR_Y - 2;
+      setFg(world, exitTx, exitTy, ITEM_IDS.VOID_EXIT_PORTAL);
     } else {
-      // Floors 2..5: shuffled handcrafted templates
-      const tpl = pickMiddleTemplate();
+      const tpl = chosenMiddle[r - 1];
       templateId = tpl.id;
       for (const plat of tpl.platforms) {
-        for (let x = plat.x1; x <= plat.x2; x++) {
-          setTile(world, x, baseY - plat.dy, ITEM_IDS.VOID_STONE_BRICK);
+        for (let x = startX + plat.dx1; x <= startX + plat.dx2; x++) {
+          setFg(world, x, DUNGEON_FLOOR_Y - plat.dy, ITEM_IDS.VOID_PLATFORM_BRIDGE);
         }
       }
       for (const slot of tpl.enemySlots) {
@@ -320,49 +384,61 @@ export function generateVoidTowerDungeon(rng: () => number = Math.random): Gener
         const spec = DUNGEON_ENEMY_SPECS[etype];
         const eid = `d_enemy_${++enemySeq}`;
         enemyIds.push(eid);
+        const rawY = (DUNGEON_FLOOR_Y - slot.dy) * TILE_SIZE - spec.height;
         initialEnemies.push({
           id: eid,
           type: etype,
-          floorIndex: f,
-          x: slot.tx * TILE_SIZE,
-          y: (baseY - slot.dy - 1) * TILE_SIZE,
-          hp: scaleEnemyHp(spec.baseHp, f),
-          maxHp: scaleEnemyHp(spec.baseHp, f),
-          damage: scaleEnemyDamage(spec.baseDamage, f),
+          roomIndex: r,
+          x: (startX + slot.dx) * TILE_SIZE,
+          y: Math.max((DUNGEON_CEILING_Y + 1) * TILE_SIZE, rawY),
+          hp: scaleEnemyHp(spec.baseHp, r),
+          maxHp: scaleEnemyHp(spec.baseHp, r),
+          damage: scaleEnemyDamage(spec.baseDamage, r),
           armorPct: spec.armorPct,
         });
       }
-      // ~55% chance per floor to spawn a Lootbox
-      if (tpl.lootboxAnchors.length > 0 && rng() < 0.55) {
+      if (tpl.lootboxAnchors.length > 0 && rng() < 0.6) {
         const anchor = tpl.lootboxAnchors[Math.floor(rng() * tpl.lootboxAnchors.length)];
         initialLootboxes.push({
           id: `d_loot_${++lootSeq}`,
-          floorIndex: f,
-          tx: anchor.tx,
-          ty: baseY - anchor.dy,
+          roomIndex: r,
+          tx: startX + anchor.dx,
+          ty: DUNGEON_FLOOR_Y - anchor.dy,
         });
       }
     }
 
-    floors.push({
-      floorIndex: f,
+    rooms.push({
+      roomIndex: r,
       templateId,
-      baseY,
-      ceilingY,
-      barrierTiles,
+      startX,
+      endX,
+      floorY: DUNGEON_FLOOR_Y,
+      ceilingY: DUNGEON_CEILING_Y,
+      entryGateTiles,
+      exitGateTiles,
+      entrySealed: r === 0,
       enemyIds,
     });
+
+    cursorX = endX + 2; // skip dividing wall to next room interior
   }
 
-  const spawnTile = { tx: 4, ty: floors[0].baseY - 2 };
-  const exitTile = { tx: 10, ty: floors[DUNGEON_FLOOR_COUNT - 1].baseY - 7 };
+  const bossRoom = rooms[DUNGEON_ROOM_COUNT - 1];
+  const spawnTile = { tx: rooms[0].startX + 2, ty: DUNGEON_FLOOR_Y - 2 };
+  const exitTile = { tx: bossRoom.endX - 3, ty: DUNGEON_FLOOR_Y - 2 };
 
   return {
     world,
-    floors,
+    rooms,
     spawnTile,
     exitTile,
     initialEnemies,
     initialLootboxes,
+    initialBraziers,
   };
 }
+
+// Legacy alias kept for minimal diff outside dungeon/
+export const generateVoidTowerDungeon = generateVoidDungeon;
+export type GeneratedVoidTower = GeneratedVoidDungeon;

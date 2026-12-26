@@ -1,3 +1,4 @@
+import { ITEM_IDS } from '../catalog/catalogIds.ts';
 import { TILE_SIZE } from '../constants.ts';
 import type { WorldState } from '../worldGen.ts';
 import {
@@ -11,10 +12,14 @@ import {
   type DungeonEnemyType,
   type DungeonPotionType,
 } from './dungeonCatalog.ts';
-import type { DungeonFloorMeta, GeneratedVoidTower } from './dungeonGenerator.ts';
+import type {
+  DungeonBrazierSpawn,
+  DungeonRoomMeta,
+  GeneratedVoidDungeon,
+} from './dungeonGenerator.ts';
 
 // ============================================================================
-// VOID TOWER DUNGEON — Pure Real-Time Combat, AI, Lootbox & Potion Simulation
+// VOID DUNGEON — Pure Horizontal 6-Room Combat, AI, One-Way Gate & Loot Sim
 // ============================================================================
 
 export type DungeonEnemyState = 'idle' | 'patrol' | 'windup' | 'attack' | 'recover' | 'dead';
@@ -22,7 +27,7 @@ export type DungeonEnemyState = 'idle' | 'patrol' | 'windup' | 'attack' | 'recov
 export interface DungeonEnemyEntity {
   id: string;
   type: DungeonEnemyType;
-  floorIndex: number;
+  roomIndex: number;
   x: number;
   y: number;
   vx: number;
@@ -59,7 +64,7 @@ export interface DungeonProjectile {
 
 export interface DungeonLootbox {
   id: string;
-  floorIndex: number;
+  roomIndex: number;
   tx: number;
   ty: number;
   opened: boolean;
@@ -77,8 +82,9 @@ export interface DungeonCoinDrop {
 }
 
 export type DungeonSimEvent =
-  | { type: 'barrier_shatter'; floorIndex: number; tiles: Array<{ tx: number; ty: number }> }
-  | { type: 'floor_clear'; floorIndex: number }
+  | { type: 'barrier_shatter'; roomIndex: number; tiles: Array<{ tx: number; ty: number }> }
+  | { type: 'gate_sealed'; roomIndex: number; tiles: Array<{ tx: number; ty: number }> }
+  | { type: 'room_clear'; roomIndex: number }
   | { type: 'enemy_hit'; x: number; y: number; damage: number; killed: boolean; isBoss: boolean }
   | { type: 'player_hit'; damage: number }
   | { type: 'lootbox_open'; x: number; y: number; label: string }
@@ -88,10 +94,11 @@ export type DungeonSimEvent =
 
 export interface DungeonRunState {
   status: 'active' | 'victory' | 'failed';
-  floors: DungeonFloorMeta[];
-  floorsCleared: boolean[];
-  currentFloorIndex: number;
+  rooms: DungeonRoomMeta[];
+  roomsCleared: boolean[];
+  currentRoomIndex: number;
   exitTile: { tx: number; ty: number };
+  braziers: DungeonBrazierSpawn[];
   // Temporary player combat stats (wiped on exit/death)
   hp: number;
   maxHp: number;
@@ -123,10 +130,10 @@ export interface DungeonRunState {
 
 export interface DungeonHudSnapshot {
   status: 'active' | 'victory' | 'failed';
-  currentFloor: number;
-  totalFloors: number;
-  floorEnemiesRemaining: number;
-  floorCleared: boolean;
+  currentRoom: number;
+  totalRooms: number;
+  roomEnemiesRemaining: number;
+  roomCleared: boolean;
   hp: number;
   maxHp: number;
   effectiveDamage: number;
@@ -139,12 +146,12 @@ export interface DungeonHudSnapshot {
   pooledVoidCoins: number;
   pooledVoidXp: number;
   enemiesDefeated: number;
-  floorsClearedCount: number;
+  roomsClearedCount: number;
   lastEventMessage: string | null;
 }
 
 export function createDungeonRunState(
-  generated: GeneratedVoidTower,
+  generated: GeneratedVoidDungeon,
   equipped?: {
     head?: number | null;
     chest?: number | null;
@@ -156,10 +163,16 @@ export function createDungeonRunState(
   const gear = computeKnightVoidGearBonuses(equipped);
   return {
     status: 'active',
-    floors: generated.floors,
-    floorsCleared: generated.floors.map(() => false),
-    currentFloorIndex: 0,
+    rooms: generated.rooms.map((r) => ({
+      ...r,
+      entryGateTiles: r.entryGateTiles.map((t) => ({ ...t })),
+      exitGateTiles: r.exitGateTiles.map((t) => ({ ...t })),
+      enemyIds: [...r.enemyIds],
+    })),
+    roomsCleared: generated.rooms.map(() => false),
+    currentRoomIndex: 0,
     exitTile: generated.exitTile,
+    braziers: generated.initialBraziers,
     hp: DUNGEON_BASE_PLAYER_STATS.maxHp,
     maxHp: DUNGEON_BASE_PLAYER_STATS.maxHp,
     baseDamage: DUNGEON_BASE_PLAYER_STATS.baseDamage + gear.bonusDamage,
@@ -178,7 +191,7 @@ export function createDungeonRunState(
       return {
         id: e.id,
         type: e.type,
-        floorIndex: e.floorIndex,
+        roomIndex: e.roomIndex,
         x: e.x,
         y: e.y,
         vx: 0,
@@ -192,7 +205,7 @@ export function createDungeonRunState(
         armorPct: e.armorPct,
         state: 'patrol',
         stateTimer: 0,
-        cooldownTimer: 0.6,
+        cooldownTimer: 0.75,
         hitFlashSec: 0,
         animPhase: 0,
         enraged: false,
@@ -204,7 +217,7 @@ export function createDungeonRunState(
     projectiles: [],
     lootboxes: generated.initialLootboxes.map((l) => ({
       id: l.id,
-      floorIndex: l.floorIndex,
+      roomIndex: l.roomIndex,
       tx: l.tx,
       ty: l.ty,
       opened: false,
@@ -220,15 +233,15 @@ export function createDungeonRunState(
 }
 
 export function getDungeonHudSnapshot(state: DungeonRunState): DungeonHudSnapshot {
-  const floorEnemiesRemaining = state.enemies.filter(
-    (e) => e.floorIndex === state.currentFloorIndex && e.state !== 'dead'
+  const roomEnemiesRemaining = state.enemies.filter(
+    (e) => e.roomIndex === state.currentRoomIndex && e.state !== 'dead'
   ).length;
   return {
     status: state.status,
-    currentFloor: state.currentFloorIndex + 1,
-    totalFloors: state.floors.length,
-    floorEnemiesRemaining,
-    floorCleared: Boolean(state.floorsCleared[state.currentFloorIndex]),
+    currentRoom: state.currentRoomIndex + 1,
+    totalRooms: state.rooms.length,
+    roomEnemiesRemaining,
+    roomCleared: Boolean(state.roomsCleared[state.currentRoomIndex]),
     hp: Math.ceil(state.hp),
     maxHp: state.maxHp,
     effectiveDamage: Math.round(state.baseDamage * (1 + state.damageBonusPct)),
@@ -241,7 +254,7 @@ export function getDungeonHudSnapshot(state: DungeonRunState): DungeonHudSnapsho
     pooledVoidCoins: state.pooledVoidCoins,
     pooledVoidXp: state.pooledVoidXp,
     enemiesDefeated: state.enemiesDefeated,
-    floorsClearedCount: state.floorsCleared.filter(Boolean).length,
+    roomsClearedCount: state.roomsCleared.filter(Boolean).length,
     lastEventMessage: state.lastEventMessage,
   };
 }
@@ -299,15 +312,15 @@ export function tryActivateDungeonExit(
   ty: number
 ): boolean {
   if (state.status !== 'active') return false;
-  const summitIdx = state.floors.length - 1;
-  if (!state.floorsCleared[summitIdx]) {
-    state.lastEventMessage = 'Defeat the Void Warden to unlock the Exit!';
+  const bossIdx = state.rooms.length - 1;
+  if (!state.roomsCleared[bossIdx]) {
+    state.lastEventMessage = 'Defeat the Gilded Warden to unlock the Exit!';
     return false;
   }
   const dist = Math.hypot(tx - state.exitTile.tx, ty - state.exitTile.ty);
-  if (dist > 2.2) return false;
+  if (dist > 2.5) return false;
   state.status = 'victory';
-  state.lastEventMessage = 'Void Tower Cleared!';
+  state.lastEventMessage = 'Void Dungeon Cleared!';
   return true;
 }
 
@@ -334,16 +347,16 @@ export function performPlayerDungeonAttack(
     const ey = enemy.y + enemy.height * 0.5;
     const dx = ex - playerCx;
     const dy = ey - playerCy;
-    if (Math.abs(dy) > 64) continue;
-    if (Math.abs(dx) > range) continue;
-    if (facing === 1 && dx < -18) continue;
-    if (facing === -1 && dx > 18) continue;
+    if (Math.abs(dy) > 80) continue;
+    if (Math.abs(dx) > range + enemy.width * 0.25) continue;
+    if (facing === 1 && dx < -22) continue;
+    if (facing === -1 && dx > 22) continue;
 
     hitAnything = true;
     const dmg = Math.max(1, Math.round(rawDmg * (1 - enemy.armorPct)));
     enemy.hp = Math.max(0, enemy.hp - dmg);
     enemy.hitFlashSec = 0.14;
-    enemy.vx = facing * (enemy.type === 'void_golem' || enemy.type === 'void_warden' ? 95 : 170);
+    enemy.vx = facing * (enemy.type === 'void_golem' || enemy.type === 'void_warden' ? 95 : 175);
     const enemyKilled = enemy.hp <= 0;
     state.pendingEvents.push({
       type: 'enemy_hit',
@@ -354,10 +367,10 @@ export function performPlayerDungeonAttack(
       isBoss: DUNGEON_ENEMY_SPECS[enemy.type].isBoss,
     });
 
-    // Warden enrages below 50% HP and summons 1 add once
+    // Gilded Warden enrages below 50% HP and summons 1 add once
     if (enemy.type === 'void_warden' && !enemy.enraged && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
       enemy.enraged = true;
-      state.lastEventMessage = 'Void Warden Enraged!';
+      state.lastEventMessage = 'Gilded Warden Enraged!';
       state.pendingEvents.push({ type: 'boss_enrage', x: ex, y: ey });
       if (!enemy.summonedAdd) {
         enemy.summonedAdd = true;
@@ -366,17 +379,17 @@ export function performPlayerDungeonAttack(
         state.enemies.push({
           id: `d_add_${++state.nextSeq}`,
           type: addType,
-          floorIndex: enemy.floorIndex,
-          x: enemy.x + (facing === 1 ? -48 : 48),
-          y: enemy.y - 24,
+          roomIndex: enemy.roomIndex,
+          x: enemy.x + (facing === 1 ? -64 : 64),
+          y: enemy.y - 20,
           vx: 0,
           vy: 0,
           facing: enemy.facing,
           width: addSpec.width,
           height: addSpec.height,
-          hp: scaleEnemyHp(addSpec.baseHp, enemy.floorIndex),
-          maxHp: scaleEnemyHp(addSpec.baseHp, enemy.floorIndex),
-          damage: scaleEnemyDamage(addSpec.baseDamage, enemy.floorIndex),
+          hp: scaleEnemyHp(addSpec.baseHp, enemy.roomIndex),
+          maxHp: scaleEnemyHp(addSpec.baseHp, enemy.roomIndex),
+          damage: scaleEnemyDamage(addSpec.baseDamage, enemy.roomIndex),
           armorPct: addSpec.armorPct,
           state: 'patrol',
           stateTimer: 0,
@@ -417,7 +430,7 @@ export function performPlayerDungeonAttack(
     if (box.opened) continue;
     const bx = box.tx * TILE_SIZE + TILE_SIZE * 0.5;
     const by = box.ty * TILE_SIZE + TILE_SIZE * 0.5;
-    if (Math.abs(bx - playerCx) <= range && Math.abs(by - playerCy) <= 64) {
+    if (Math.abs(bx - playerCx) <= range && Math.abs(by - playerCy) <= 72) {
       box.opened = true;
       hitAnything = true;
       if (rng() < 0.5) {
@@ -466,7 +479,7 @@ export function stepDungeonSimulation(
   world: WorldState,
   playerRect: { x: number; y: number; w: number; h: number },
   rawDt: number,
-  rng: () => number = Math.random
+  _rng: () => number = Math.random
 ): void {
   if (state.status !== 'active') return;
   const dt = Math.max(0, Math.min(0.05, rawDt));
@@ -477,24 +490,43 @@ export function stepDungeonSimulation(
   if (state.attackCooldownSec > 0) state.attackCooldownSec = Math.max(0, state.attackCooldownSec - dt);
   if (state.slashAnimSec > 0) state.slashAnimSec = Math.max(0, state.slashAnimSec - dt);
 
-  // Determine current floor from player vertical center (shared ceiling/floor row belongs to the upper floor)
-  const playerTileY = Math.floor(playerCy / TILE_SIZE);
-  let bestFloor = state.currentFloorIndex;
-  for (let i = state.floors.length - 1; i >= 0; i--) {
-    const f = state.floors[i];
-    if (playerTileY <= f.baseY && playerTileY > f.ceilingY) {
-      bestFloor = f.floorIndex;
+  // Determine current horizontal room from player center X
+  const playerTileX = Math.floor(playerCx / TILE_SIZE);
+  let activeRoom = state.currentRoomIndex;
+  for (const r of state.rooms) {
+    if (playerTileX >= r.startX && playerTileX <= r.endX) {
+      activeRoom = r.roomIndex;
       break;
     }
   }
-  state.currentFloorIndex = bestFloor;
+  state.currentRoomIndex = activeRoom;
 
-  // Step enemies (active on player's current floor)
+  // One-way rear gate sealing: once player advances >= 2 tiles inside a new room, seal its left entry gate
+  const curRoomMeta = state.rooms[state.currentRoomIndex];
+  if (
+    curRoomMeta &&
+    curRoomMeta.roomIndex > 0 &&
+    !curRoomMeta.entrySealed &&
+    playerCx >= (curRoomMeta.startX + 2) * TILE_SIZE
+  ) {
+    curRoomMeta.entrySealed = true;
+    for (const tile of curRoomMeta.entryGateTiles) {
+      world.fg[tile.ty * world.width + tile.tx] = ITEM_IDS.VOID_BARRIER;
+    }
+    state.pendingEvents.push({
+      type: 'gate_sealed',
+      roomIndex: curRoomMeta.roomIndex,
+      tiles: curRoomMeta.entryGateTiles,
+    });
+    state.lastEventMessage = `Entered Room ${curRoomMeta.roomIndex + 1} — gate sealed!`;
+  }
+
+  // Step enemies (active inside player's current room)
   for (const enemy of state.enemies) {
     if (enemy.state === 'dead') continue;
     enemy.animPhase += dt * 5.2;
     if (enemy.hitFlashSec > 0) enemy.hitFlashSec = Math.max(0, enemy.hitFlashSec - dt);
-    if (enemy.floorIndex !== state.currentFloorIndex) continue;
+    if (enemy.roomIndex !== state.currentRoomIndex) continue;
 
     const spec = DUNGEON_ENEMY_SPECS[enemy.type];
     const ex = enemy.x + enemy.width * 0.5;
@@ -508,11 +540,11 @@ export function stepDungeonSimulation(
 
     if (enemy.state === 'patrol') {
       enemy.facing = dx >= 0 ? 1 : -1;
-      const moveDir = Math.abs(dx) > 20 ? (dx >= 0 ? 1 : -1) : enemy.patrolDir;
+      const moveDir = Math.abs(dx) > 22 ? (dx >= 0 ? 1 : -1) : enemy.patrolDir;
       enemy.vx += (moveDir * spec.speedPxPerSec * speedScale - enemy.vx) * Math.min(1, dt * 8);
       if (spec.isFlying) {
-        const hoverTargetY = playerCy - 36 + Math.sin(enemy.animPhase * 0.7) * 18;
-        enemy.vy = Math.max(-70, Math.min(70, (hoverTargetY - ey) * 2.0));
+        const hoverTargetY = playerCy - 44 + Math.sin(enemy.animPhase * 0.7) * 20;
+        enemy.vy = Math.max(-75, Math.min(75, (hoverTargetY - ey) * 2.0));
       }
       if (dist <= spec.attackRangePx && enemy.cooldownTimer <= 0) {
         enemy.state = 'windup';
@@ -533,51 +565,50 @@ export function stepDungeonSimulation(
             id: `d_proj_${++state.nextSeq}`,
             x: ex,
             y: ey,
-            vx: (dx / norm) * 210,
-            vy: (dy / norm) * 210,
+            vx: (dx / norm) * 215,
+            vy: (dy / norm) * 215,
             damage: enemy.damage,
             lifeSec: 2.6,
-            colorHex: spec.accentHex,
-            radius: 6,
+            colorHex: spec.projectileHex,
+            radius: 7,
           });
         } else if (enemy.type === 'void_siphon') {
-          // Spread of 3 void bolts
           const baseAngle = Math.atan2(dy, dx);
-          for (const offset of [-0.28, 0, 0.28]) {
+          for (const offset of [-0.26, 0, 0.26]) {
             state.projectiles.push({
               id: `d_proj_${++state.nextSeq}`,
               x: ex,
               y: ey,
-              vx: Math.cos(baseAngle + offset) * 185,
-              vy: Math.sin(baseAngle + offset) * 185,
+              vx: Math.cos(baseAngle + offset) * 195,
+              vy: Math.sin(baseAngle + offset) * 195,
               damage: enemy.damage,
               lifeSec: 2.4,
-              colorHex: spec.accentHex,
-              radius: 5,
+              colorHex: spec.projectileHex,
+              radius: 6,
             });
           }
         } else if (enemy.type === 'void_warden' && enemy.attackPattern === 1) {
           const baseAngle = Math.atan2(dy, dx);
-          for (const offset of [-0.32, 0, 0.32]) {
+          for (const offset of [-0.3, 0, 0.3]) {
             state.projectiles.push({
               id: `d_proj_${++state.nextSeq}`,
               x: ex,
               y: ey,
-              vx: Math.cos(baseAngle + offset) * 235,
-              vy: Math.sin(baseAngle + offset) * 235,
+              vx: Math.cos(baseAngle + offset) * 240,
+              vy: Math.sin(baseAngle + offset) * 240,
               damage: enemy.damage,
               lifeSec: 2.8,
-              colorHex: enemy.enraged ? '#facc15' : '#c084fc',
-              radius: 7,
+              colorHex: enemy.enraged ? '#fef08a' : spec.projectileHex,
+              radius: 8,
             });
           }
         } else {
           // Melee lunge / slam / leap
-          enemy.vx = enemy.facing * (enemy.type === 'void_leaper' ? 280 : 230);
+          enemy.vx = enemy.facing * (enemy.type === 'void_leaper' ? 290 : 235);
           if (enemy.type === 'void_leaper' || enemy.type === 'void_warden') {
-            enemy.vy = -180;
+            enemy.vy = -190;
           }
-          if (dist <= spec.attackRangePx * 0.92 && Math.abs(dy) < 64) {
+          if (dist <= spec.attackRangePx * 0.96 && Math.abs(dy) < 76) {
             applyPlayerDamage(state, enemy.damage);
           }
         }
@@ -599,12 +630,15 @@ export function stepDungeonSimulation(
       }
     }
 
-    // Clamp horizontally inside dungeon walls
-    enemy.x = Math.max(TILE_SIZE, Math.min((world.width - 1) * TILE_SIZE - enemy.width, enemy.x + enemy.vx * dt));
-    const floorMeta = state.floors[enemy.floorIndex];
-    if (floorMeta) {
-      const floorTopY = floorMeta.baseY * TILE_SIZE - enemy.height;
-      const ceilBotY = (floorMeta.ceilingY + 1) * TILE_SIZE;
+    // Clamp horizontally strictly within the enemy's own room bounds
+    const roomMeta = state.rooms[enemy.roomIndex];
+    if (roomMeta) {
+      const minX = roomMeta.startX * TILE_SIZE + 4;
+      const maxX = (roomMeta.endX + 1) * TILE_SIZE - enemy.width - 4;
+      enemy.x = Math.max(minX, Math.min(maxX, enemy.x + enemy.vx * dt));
+
+      const floorTopY = roomMeta.floorY * TILE_SIZE - enemy.height;
+      const ceilBotY = (roomMeta.ceilingY + 1) * TILE_SIZE;
       const prevBottom = enemy.y + enemy.height;
       if (!spec.isFlying) {
         enemy.vy = Math.min(480, enemy.vy + 520 * dt);
@@ -615,8 +649,8 @@ export function stepDungeonSimulation(
         const footRow = Math.floor(nextBottom / TILE_SIZE);
         const prevRow = Math.floor((prevBottom - 1) / TILE_SIZE);
         if (footRow > prevRow && footRow >= 0 && footRow < world.height) {
-          const txLeft = Math.max(0, Math.floor((enemy.x + 4) / TILE_SIZE));
-          const txRight = Math.min(world.width - 1, Math.floor((enemy.x + enemy.width - 4) / TILE_SIZE));
+          const txLeft = Math.max(0, Math.floor((enemy.x + 6) / TILE_SIZE));
+          const txRight = Math.min(world.width - 1, Math.floor((enemy.x + enemy.width - 6) / TILE_SIZE));
           for (let tx = txLeft; tx <= txRight; tx++) {
             if (world.fg[footRow * world.width + tx] !== 0) {
               nextY = footRow * TILE_SIZE - enemy.height;
@@ -645,11 +679,15 @@ export function stepDungeonSimulation(
       state.projectiles.splice(i, 1);
       continue;
     }
-    if (
-      p.lifeSec <= 0 ||
-      p.x < TILE_SIZE ||
-      p.x > (world.width - 1) * TILE_SIZE
-    ) {
+    const ptx = Math.floor(p.x / TILE_SIZE);
+    const pty = Math.floor(p.y / TILE_SIZE);
+    const hitSolid =
+      ptx < 0 ||
+      pty < 0 ||
+      ptx >= world.width ||
+      pty >= world.height ||
+      world.fg[pty * world.width + ptx] !== 0;
+    if (p.lifeSec <= 0 || hitSolid) {
       state.projectiles.splice(i, 1);
     }
   }
@@ -696,36 +734,36 @@ export function stepDungeonSimulation(
     }
   }
 
-  // Check floor clears & shatter VOID_BARRIER tiles
-  for (const floor of state.floors) {
-    if (state.floorsCleared[floor.floorIndex]) continue;
-    const aliveOnFloor = state.enemies.some(
-      (e) => e.floorIndex === floor.floorIndex && e.state !== 'dead'
+  // Check room clears & shatter right-side vertical VOID_BARRIER gate
+  for (const room of state.rooms) {
+    if (state.roomsCleared[room.roomIndex]) continue;
+    const aliveInRoom = state.enemies.some(
+      (e) => e.roomIndex === room.roomIndex && e.state !== 'dead'
     );
-    if (!aliveOnFloor) {
-      state.floorsCleared[floor.floorIndex] = true;
-      state.pooledVoidXp += 25 + floor.floorIndex * 10;
+    if (!aliveInRoom) {
+      state.roomsCleared[room.roomIndex] = true;
+      state.pooledVoidXp += 25 + room.roomIndex * 10;
       const shatteredTiles: Array<{ tx: number; ty: number }> = [];
-      for (const tile of floor.barrierTiles) {
+      for (const tile of room.exitGateTiles) {
         world.fg[tile.ty * world.width + tile.tx] = 0;
         shatteredTiles.push(tile);
       }
       if (shatteredTiles.length > 0) {
         state.pendingEvents.push({
           type: 'barrier_shatter',
-          floorIndex: floor.floorIndex,
+          roomIndex: room.roomIndex,
           tiles: shatteredTiles,
         });
       }
       state.pendingEvents.push({
-        type: 'floor_clear',
-        floorIndex: floor.floorIndex,
+        type: 'room_clear',
+        roomIndex: room.roomIndex,
       });
-      if (floor.floorIndex === state.floors.length - 1) {
+      if (room.roomIndex === state.rooms.length - 1) {
         state.pendingEvents.push({ type: 'exit_unlocked' });
-        state.lastEventMessage = 'Void Warden defeated! Exit Portal unlocked!';
+        state.lastEventMessage = 'Gilded Warden defeated! Exit Portal unlocked!';
       } else {
-        state.lastEventMessage = `Floor ${floor.floorIndex + 1} cleared! Barrier shattered!`;
+        state.lastEventMessage = `Room ${room.roomIndex + 1} cleared! Gate opened!`;
       }
     }
   }

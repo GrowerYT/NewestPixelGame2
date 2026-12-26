@@ -763,6 +763,17 @@ export const ITEM_IDS = {
   VOID_STONE_BRICK: 1402,
   VOID_BARRIER: 1403,
   VOID_EXIT_PORTAL: 1404,
+  // Dungeon-exclusive monochrome Void architectural tiles (never exposed outside temporary dungeons)
+  VOID_FLOOR_CAP: 1405,
+  VOID_CRACKED_SLAB: 1406,
+  VOID_PLATFORM_BRIDGE: 1407,
+  VOID_ARCH_CAP: 1408,
+  VOID_RUNE_FLOOR: 1409,
+  VOID_BG_WALL: 1410,
+  VOID_BG_PILLAR: 1411,
+  VOID_BG_RUNE_MURAL: 1412,
+  VOID_BG_BANNER: 1413,
+  VOID_BG_VAULT_RIB: 1414,
 } as const;
 
 

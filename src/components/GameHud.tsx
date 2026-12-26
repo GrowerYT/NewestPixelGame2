@@ -780,6 +780,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         setActivePanel('none');
       }
       if (e.code === 'KeyB' || e.code === 'KeyI') {
+        if (dungeonSnapshot) return;
         e.preventDefault();
         setActivePanel((cur) => (cur === 'backpack' ? 'none' : 'backpack'));
         return;
@@ -797,8 +798,10 @@ export const GameHud: React.FC<GameHudProps> = ({
     activePanel,
     onRefreshEntities,
     onRefreshWorlds,
+    dungeonSnapshot,
   ]);
 
+  const isInDungeon = Boolean(dungeonSnapshot);
   const liveBuffs = activeBuffs.filter((b) => b.expiresAt > nowMs);
   const selectedDef = getItemDef(selectedItemId);
   const nextXp = xpForNextLevel(level);
@@ -812,7 +815,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   const myRealms = worlds.filter((world) => world.ownerId === playerId);
 
-  const topPerimeterPresence = useAnimatedPresence(!isMacroFishing, { exitMs: 250 });
+  const topPerimeterPresence = useAnimatedPresence(!isMacroFishing && !isInDungeon, { exitMs: 250 });
   const bottomPerimeterPresence = useAnimatedPresence(!isFishingActive, { exitMs: 260 });
   const zoomPopoverPresence = useAnimatedPresence(zoomOpen, { exitMs: 155 });
   const buffsPresence = useAnimatedPresence(liveBuffs.length > 0 ? liveBuffs : null, {
@@ -847,6 +850,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const contextPillPresence = useAnimatedPresence(
     mode === 'playing' &&
       !isFishingActive &&
+      !isInDungeon &&
       activePanel === 'none' &&
       !inspectInfo &&
       nearbyPrompt
@@ -880,7 +884,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       }}
       className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between"
     >
-      {/* Top Perimeter Bar (Cleared smoothly during live-fish macro encounter: REELING / DAZE_REELER / LAND_READY) */}
+      {/* Top Perimeter Bar (Cleared smoothly during live-fish macro encounter & temporary Void Dungeon) */}
       {topPerimeterPresence.mounted ? (
       <div
         aria-hidden={topPerimeterPresence.isExiting}
@@ -1172,7 +1176,8 @@ export const GameHud: React.FC<GameHudProps> = ({
             : 'translate-y-0 scale-100 opacity-100 hud-subview-enter'
         }`}
       >
-        {/* Center Hotbar / Toolbar (Bottom-most in Portrait [order-2], Center in Landscape [order-2]; retains identical Landscape scaling in both states) */}
+        {/* Center Hotbar / Toolbar (hidden inside temporary Void Dungeon where only the 3-slot Potion Bar shows) */}
+        {!isInDungeon && (
         <div
           data-testid="hud-toolbar-container"
           className="pointer-events-auto order-2 flex flex-col items-center gap-1 self-center max-w-full"
@@ -1456,6 +1461,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             />
           </div>
         </div>
+        )}
 
         {/* Touch Controls: Elevated directly on top of the toolbar in Portrait (order-1); split left/right of Hotbar in Landscape */}
         <div

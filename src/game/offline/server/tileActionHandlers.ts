@@ -1059,22 +1059,36 @@ export async function handleTileActionMessage(
       }
 
       if (kind === 'dungeon_complete') {
-        const { victory, voidCoins } = payload as {
+        const { victory, voidCoins, voidXp } = payload as {
           victory?: boolean;
           voidCoins?: number;
           voidXp?: number;
         };
         if (victory === true) {
           const coinQty = Math.max(0, Math.floor(Number(voidCoins) || 0));
+          const xpQty = Math.max(0, Math.floor(Number(voidXp) || 0));
           if (coinQty > 0) {
             host.addInventory(profile, ITEM_IDS.VOID_COIN, coinQty);
           }
+          let levelsGained = 0;
+          if (xpQty > 0) {
+            profile.voidMasteryLevel = Math.max(1, Math.floor(profile.voidMasteryLevel ?? 1));
+            profile.voidMasteryXp = Math.max(0, Math.floor(profile.voidMasteryXp ?? 0)) + xpQty;
+            let needed = Math.round(120 + (profile.voidMasteryLevel - 1) * 75);
+            while (profile.voidMasteryXp >= needed) {
+              profile.voidMasteryXp -= needed;
+              profile.voidMasteryLevel += 1;
+              levelsGained += 1;
+              needed = Math.round(120 + (profile.voidMasteryLevel - 1) * 75);
+            }
+          }
           await host.persistProfile();
-          host.emitProfile(
-            coinQty > 0
-              ? `Void Tower Cleared! Earned ${coinQty} Void Coins.`
-              : 'Void Tower Cleared!'
-          );
+          const parts: string[] = [];
+          if (coinQty > 0) parts.push(`${coinQty} Void Coins`);
+          if (xpQty > 0) parts.push(`${xpQty} Void XP`);
+          const summary = parts.length > 0 ? ` Earned ${parts.join(' & ')}.` : '';
+          const lvSuffix = levelsGained > 0 ? ` Void Mastery Lv.${profile.voidMasteryLevel}!` : '';
+          host.emitProfile(`Void Dungeon Cleared!${summary}${lvSuffix}`);
         }
         host.sendAck(msg, true);
         return true;

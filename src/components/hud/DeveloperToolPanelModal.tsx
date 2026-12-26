@@ -20,6 +20,7 @@ import {
   type ItemDefinition,
 } from '../../game/catalog.ts';
 import { formatHudNumber } from '../../game/format.ts';
+import { isDungeonOnlyItemId } from '../../game/dungeon/dungeonCatalog.ts';
 import type { FrameMetrics } from '../../game/motionSmoothing.ts';
 import type { ClientMessage } from '../../game/network.ts';
 import { getItemIconUrl } from '../../game/pixelArt.ts';
@@ -118,7 +119,8 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
           def.id !== ITEM_IDS.AIR &&
           def.id !== ITEM_IDS.FIST &&
           def.id !== ITEM_IDS.WRENCH &&
-          !RETIRED_ITEM_IDS.has(def.id)
+          !RETIRED_ITEM_IDS.has(def.id) &&
+          !isDungeonOnlyItemId(def.id)
       )
       .sort((a, b) => a.name.localeCompare(b.name));
   }, []);

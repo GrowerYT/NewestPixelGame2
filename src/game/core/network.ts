@@ -924,6 +924,8 @@ export type ServerMessage =
       wateringCanCharges?: number;
       anglerMasteryLevel?: number;
       anglerMasteryXp?: number;
+      voidMasteryLevel?: number;
+      voidMasteryXp?: number;
       isTestingAccount?: boolean;
       serverInfo?: ServerIdentityInfo;
       notice?: string;

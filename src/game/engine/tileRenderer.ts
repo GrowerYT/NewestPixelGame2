@@ -375,7 +375,15 @@ export function paintTileToContext(
 
     // Always paint the full 60x60 background wall tile whenever bgId !== BG_SKY so
     // non-fully-covering decorative, interactive, or rounded foreground blocks never expose sky gaps or shrink the wall.
-    if (bgId !== ITEM_IDS.BG_SKY) {
+    if (
+      bgId === ITEM_IDS.VOID_BG_WALL ||
+      bgId === ITEM_IDS.VOID_BG_PILLAR ||
+      bgId === ITEM_IDS.VOID_BG_RUNE_MURAL ||
+      bgId === ITEM_IDS.VOID_BG_BANNER ||
+      bgId === ITEM_IDS.VOID_BG_VAULT_RIB
+    ) {
+      drawDungeonTile(targetCtx, bgId, px, py, 0, tx, ty);
+    } else if (bgId !== ITEM_IDS.BG_SKY) {
       if (bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE) {
         targetCtx.save();
         targetCtx.globalAlpha = 0.74;
@@ -516,8 +524,15 @@ export function paintTileToContext(
       fgId !== ITEM_IDS.VOID_EXIT_PORTAL &&
       !isEnhancedGeneratorItem(fgId)
     ) {
-      if (fgId === ITEM_IDS.VOID_STONE_BRICK) {
-        drawDungeonTile(targetCtx, fgId, px, py, 0);
+      if (
+        fgId === ITEM_IDS.VOID_STONE_BRICK ||
+        fgId === ITEM_IDS.VOID_FLOOR_CAP ||
+        fgId === ITEM_IDS.VOID_CRACKED_SLAB ||
+        fgId === ITEM_IDS.VOID_PLATFORM_BRIDGE ||
+        fgId === ITEM_IDS.VOID_ARCH_CAP ||
+        fgId === ITEM_IDS.VOID_RUNE_FLOOR
+      ) {
+        drawDungeonTile(targetCtx, fgId, px, py, 0, tx, ty);
         return;
       }
       const fgGroup = getTileJoinGroup(fgId, 'fg');

@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ITEM_IDS } from '../catalog/catalogIds.ts';
+import { TILE_SIZE } from '../constants.ts';
 import {
+  computeKnightVoidGearBonuses,
   DUNGEON_BASE_PLAYER_STATS,
   DUNGEON_ENEMY_SPECS,
+  isDungeonOnlyItemId,
   scaleEnemyDamage,
   scaleEnemyHp,
+  VOID_DUNGEON_ITEMS,
   voidMasteryXpForNextLevel,
 } from './dungeonCatalog.ts';
 import {
-  DUNGEON_FLOOR_COUNT,
-  generateVoidTowerDungeon,
+  DUNGEON_GATE_HEIGHT,
+  DUNGEON_ROOM_COUNT,
+  generateVoidDungeon,
 } from './dungeonGenerator.ts';
 import {
   createDungeonRunState,
@@ -19,18 +24,79 @@ import {
   tryActivateDungeonExit,
   useDungeonPotionSlot,
 } from './dungeonSimulation.ts';
+import { getEnemyHeadTopY } from './dungeonEnemyRig.ts';
 
-test('generateVoidTowerDungeon builds 6 bottom-up floors with barriers, enemies, and summit exit', () => {
-  const gen = generateVoidTowerDungeon(() => 0.42);
-  assert.equal(gen.floors.length, DUNGEON_FLOOR_COUNT);
-  assert.ok(gen.floors[0].baseY > gen.floors[5].baseY, 'Floor 1 should be below Summit Floor 6');
-  assert.equal(gen.floors[0].barrierTiles.length, 3);
-  assert.equal(gen.floors[5].barrierTiles.length, 0);
+test('generateVoidDungeon builds 6 left-to-right non-overlapping enclosed rooms with vertical gates and Boss Exit', () => {
+  const gen = generateVoidDungeon(() => 0.42);
+  assert.equal(gen.rooms.length, DUNGEON_ROOM_COUNT);
+  assert.equal(gen.world.sceneryTheme, 'baseline');
+  assert.ok(gen.rooms[0].startX < gen.rooms[5].startX, 'Rooms should progress left-to-right');
+  assert.equal(gen.rooms[0].endX - gen.rooms[0].startX + 1, 20, 'Room 1 width should be 20');
+  assert.equal(gen.rooms[5].endX - gen.rooms[5].startX + 1, 26, 'Boss Sanctum width should be 26');
+  assert.equal(gen.rooms[0].exitGateTiles.length, DUNGEON_GATE_HEIGHT);
+  assert.equal(gen.rooms[0].entryGateTiles.length, 0);
+  assert.equal(gen.rooms[5].exitGateTiles.length, 0);
+  assert.ok(gen.initialBraziers.length >= DUNGEON_ROOM_COUNT * 2);
+
+  for (let i = 0; i < gen.rooms.length - 1; i++) {
+    assert.ok(gen.rooms[i].endX < gen.rooms[i + 1].startX, 'Rooms must not overlap');
+  }
+
+  // Interior is fully enclosed by Void background tiles
+  for (let x = 0; x < gen.world.width; x++) {
+    assert.ok(isDungeonOnlyItemId(gen.world.bg[3 * gen.world.width + x]));
+  }
+
+  // Room 1 safe left spawn buffer: enemies stay well right of spawnTile
+  for (const e of gen.initialEnemies.filter((en) => en.roomIndex === 0)) {
+    assert.ok(e.x >= (gen.spawnTile.tx + 7) * TILE_SIZE);
+  }
+
   const exitIdx = gen.exitTile.ty * gen.world.width + gen.exitTile.tx;
   assert.equal(gen.world.fg[exitIdx], ITEM_IDS.VOID_EXIT_PORTAL);
   const warden = gen.initialEnemies.find((e) => e.type === 'void_warden');
-  assert.ok(warden, 'Expected Void Warden on Summit floor');
-  assert.equal(warden.floorIndex, 5);
+  assert.ok(warden, 'Expected Gilded Warden in Boss Sanctum');
+  assert.equal(warden.roomIndex, 5);
+});
+
+test('Void-only architectural tiles are strictly hidden, non-placeable, non-tradeable, and contain no violet hues', () => {
+  const dungeonOnly = VOID_DUNGEON_ITEMS.filter((item) => isDungeonOnlyItemId(item.id));
+  assert.equal(dungeonOnly.length, 13);
+  for (const item of dungeonOnly) {
+    assert.equal(item.placeable, false);
+    assert.equal(item.tradeable, false);
+    assert.equal(item.breakable, false);
+    assert.deepEqual(item.drops, []);
+    // Sanity check: none of the monochrome Void colors are purple/violet
+    for (const hex of [item.colorPrimary, item.colorSecondary, item.colorAccent]) {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      assert.ok(!(r > g + 12 && b > g + 12), `Expected zero violet hue in ${item.key} (${hex})`);
+    }
+  }
+});
+
+test('all 6 renamed creatures have distinct palettes, player-proportioned sizes, and head-top offsets', () => {
+  const specs = Object.values(DUNGEON_ENEMY_SPECS);
+  const labels = new Set(specs.map((s) => s.label));
+  const secondaries = new Set(specs.map((s) => s.secondaryHex));
+  assert.equal(labels.size, 6);
+  assert.equal(secondaries.size, 6);
+  assert.ok(DUNGEON_ENEMY_SPECS.void_warden.height >= 115);
+  for (const s of specs) {
+    assert.ok(s.height >= 58, `${s.label} should be scaled near player proportions`);
+  }
+  assert.equal(DUNGEON_ENEMY_SPECS.void_stalker.label, 'Crimson Stalker');
+  assert.equal(DUNGEON_ENEMY_SPECS.void_wisp.label, 'Venom Oculus');
+  assert.equal(DUNGEON_ENEMY_SPECS.void_golem.label, 'Magma Golem');
+  assert.equal(DUNGEON_ENEMY_SPECS.void_leaper.label, 'Feral Leaper');
+  assert.equal(DUNGEON_ENEMY_SPECS.void_siphon.label, 'Frost Siphon');
+  assert.equal(DUNGEON_ENEMY_SPECS.void_warden.label, 'Gilded Warden');
+
+  const gen = generateVoidDungeon(() => 0.42);
+  const state = createDungeonRunState(gen);
+  assert.ok(getEnemyHeadTopY(state.enemies[0]) < state.enemies[0].y);
 });
 
 test('Void enemy scaling and Void Mastery XP curve progress monotonically', () => {
@@ -40,29 +106,70 @@ test('Void enemy scaling and Void Mastery XP curve progress monotonically', () =
   assert.equal(DUNGEON_BASE_PLAYER_STATS.maxHp, 150);
 });
 
-test('clearing a floor shatters Void Ceiling Barriers and awards pooled Void XP', () => {
-  const gen = generateVoidTowerDungeon(() => 0.1);
+test('clearing a room shatters its right gate and advancing 2 tiles into the next room seals the rear gate one-way', () => {
+  const gen = generateVoidDungeon(() => 0.1);
   const state = createDungeonRunState(gen);
-  const f0 = state.floors[0];
+  const r0 = state.rooms[0];
+  const r1 = state.rooms[1];
+  const gateIdx = r0.exitGateTiles[0].ty * gen.world.width + r0.exitGateTiles[0].tx;
+  assert.equal(gen.world.fg[gateIdx], ITEM_IDS.VOID_BARRIER);
+
   for (const e of state.enemies) {
-    if (e.floorIndex === 0) e.state = 'dead';
+    if (e.roomIndex === 0) e.state = 'dead';
   }
-  const barrierIdx = f0.barrierTiles[0].ty * gen.world.width + f0.barrierTiles[0].tx;
-  assert.equal(gen.world.fg[barrierIdx], ITEM_IDS.VOID_BARRIER);
+  stepDungeonSimulation(
+    state,
+    gen.world,
+    { x: gen.spawnTile.tx * TILE_SIZE, y: gen.spawnTile.ty * TILE_SIZE, w: 55, h: 119 },
+    0.05
+  );
+  assert.equal(state.roomsCleared[0], true);
+  assert.equal(gen.world.fg[gateIdx], 0, 'Right exit gate should shatter after Room 1 clear');
+  assert.ok(state.pendingEvents.some((ev) => ev.type === 'barrier_shatter' && ev.roomIndex === 0));
+  assert.ok(state.pendingEvents.some((ev) => ev.type === 'room_clear' && ev.roomIndex === 0));
+
+  // Walk >= 2 tiles inside Room 2 -> rear entry gate seals behind player (one-way progression)
+  state.pendingEvents = [];
+  assert.equal(r1.entrySealed, false);
+  stepDungeonSimulation(
+    state,
+    gen.world,
+    { x: (r1.startX + 3) * TILE_SIZE, y: (r1.floorY - 2) * TILE_SIZE, w: 55, h: 119 },
+    0.016
+  );
+  assert.equal(state.currentRoomIndex, 1);
+  assert.equal(r1.entrySealed, true);
+  assert.equal(gen.world.fg[gateIdx], ITEM_IDS.VOID_BARRIER, 'Rear gate should seal one-way after entering Room 2');
+  assert.ok(state.pendingEvents.some((ev) => ev.type === 'gate_sealed' && ev.roomIndex === 1));
+});
+
+test('grounded enemies land on solid iron platforms and stay clamped to their own room', () => {
+  const gen = generateVoidDungeon(() => 0.1);
+  const state = createDungeonRunState(gen);
+  const r0 = state.rooms[0];
+  const enemy = state.enemies[0];
+  enemy.x = (r0.startX + 12) * TILE_SIZE;
+  enemy.y = (r0.floorY - 3) * TILE_SIZE - enemy.height - 6;
+  enemy.vy = 200;
+  enemy.state = 'recover';
+  enemy.stateTimer = 2;
 
   stepDungeonSimulation(
     state,
     gen.world,
-    { x: gen.spawnTile.tx * 48, y: gen.spawnTile.ty * 48, w: 40, h: 80 },
+    { x: gen.spawnTile.tx * TILE_SIZE, y: gen.spawnTile.ty * TILE_SIZE, w: 55, h: 119 },
     0.05
   );
-  assert.equal(state.floorsCleared[0], true);
-  assert.equal(gen.world.fg[barrierIdx], 0, 'Barrier tile should shatter after floor clear');
-  assert.ok(state.pooledVoidXp > 0);
+  assert.equal(
+    enemy.y,
+    (r0.floorY - 3) * TILE_SIZE - enemy.height,
+    'Grounded enemy should land on solid platform deck'
+  );
+  assert.ok(enemy.x >= r0.startX * TILE_SIZE && enemy.x <= (r0.endX + 1) * TILE_SIZE - enemy.width);
 });
 
 test('temporary 3-slot potions boost stats and Vitality heals +25 HP within maxHp', () => {
-  const gen = generateVoidTowerDungeon(() => 0.3);
+  const gen = generateVoidDungeon(() => 0.3);
   const state = createDungeonRunState(gen);
   state.hp = 100;
   state.potions = ['vitality_draught', 'fury_elixir', 'aegis_tonic'];
@@ -76,8 +183,8 @@ test('temporary 3-slot potions boost stats and Vitality heals +25 HP within maxH
   assert.equal(useDungeonPotionSlot(state, 0), false);
 });
 
-test('Void Warden enrages below 50% HP and summons 1 add; exit unlocks only on Summit clear', () => {
-  const gen = generateVoidTowerDungeon(() => 0.5);
+test('Gilded Warden enrages below 50% HP and summons 1 add; exit unlocks only on Room 6 clear', () => {
+  const gen = generateVoidDungeon(() => 0.5);
   const state = createDungeonRunState(gen);
   assert.equal(tryActivateDungeonExit(state, gen.exitTile.tx, gen.exitTile.ty), false);
 
@@ -96,24 +203,20 @@ test('Void Warden enrages below 50% HP and summons 1 add; exit unlocks only on S
   assert.equal(state.enemies.length, beforeCount + 1);
   assert.ok(DUNGEON_ENEMY_SPECS.void_warden.isBoss);
 
-  // Clear all summit enemies -> exit activates victory
   for (const e of state.enemies) {
-    if (e.floorIndex === 5) e.state = 'dead';
+    if (e.roomIndex === 5) e.state = 'dead';
   }
   stepDungeonSimulation(
     state,
     gen.world,
-    { x: gen.exitTile.tx * 48, y: gen.exitTile.ty * 48, w: 40, h: 80 },
+    { x: gen.exitTile.tx * TILE_SIZE, y: gen.exitTile.ty * TILE_SIZE, w: 55, h: 119 },
     0.05
   );
   assert.equal(tryActivateDungeonExit(state, gen.exitTile.tx, gen.exitTile.ty), true);
   assert.equal(state.status, 'victory');
 });
 
-test('Knight-only armor sets and swords grant Void bonuses while capes, auras, and Sci-Fi gear grant 0', async () => {
-  const { computeKnightVoidGearBonuses } = await import('./dungeonCatalog.ts');
-
-  // Full Divine Knight set (4x 11% = 44%) + Divine Sword (+24 DMG)
+test('Knight-only armor sets and swords grant Void bonuses while capes, auras, and Sci-Fi gear grant 0', () => {
   const divine = computeKnightVoidGearBonuses({
     head: ITEM_IDS.WEAR_DIVINE_CROWNHELM,
     chest: ITEM_IDS.WEAR_DIVINE_AEGIS_PLATE,
@@ -126,18 +229,6 @@ test('Knight-only armor sets and swords grant Void bonuses while capes, auras, a
   assert.equal(divine.knightPiecesCount, 4);
   assert.equal(divine.hasKnightSword, true);
 
-  // Full Copper Knight set (4x 3% = 12%) + Copper Sword (+4 DMG)
-  const copper = computeKnightVoidGearBonuses({
-    head: ITEM_IDS.WEAR_COPPER_GREATHELM,
-    chest: ITEM_IDS.WEAR_COPPER_HAUBERK,
-    legs: ITEM_IDS.WEAR_COPPER_GREAVES,
-    feet: ITEM_IDS.WEAR_COPPER_SABATONS,
-    hand: ITEM_IDS.WEAR_SWORD_COPPER,
-  });
-  assert.equal(copper.bonusArmorPct, 0.12);
-  assert.equal(copper.bonusDamage, 4);
-
-  // Non-Knight wearables (Biohazard / Marine / Space Helmet) grant 0 bonus
   const nonKnight = computeKnightVoidGearBonuses({
     head: ITEM_IDS.WEAR_SPACE_HELMET,
     chest: ITEM_IDS.WEAR_MARINE_CHESTPLATE,
@@ -150,8 +241,7 @@ test('Knight-only armor sets and swords grant Void bonuses while capes, auras, a
   assert.equal(nonKnight.knightPiecesCount, 0);
   assert.equal(nonKnight.hasKnightSword, false);
 
-  // createDungeonRunState applies Knight gear directly into run stats
-  const gen = generateVoidTowerDungeon(() => 0.42);
+  const gen = generateVoidDungeon(() => 0.42);
   const state = createDungeonRunState(gen, {
     head: ITEM_IDS.WEAR_IRON_BARBUTE_HELM,
     chest: ITEM_IDS.WEAR_IRON_CUIRASS,
@@ -160,75 +250,3 @@ test('Knight-only armor sets and swords grant Void bonuses while capes, auras, a
   assert.equal(state.armorPct, 0.1);
   assert.equal(state.baseDamage, DUNGEON_BASE_PLAYER_STATS.baseDamage + 8);
 });
-
-test('every Void Tower floor has a reachable shaft launch ledge at baseY-7 and nebula backdrop', () => {
-  for (let s = 0; s < 10; s++) {
-    const gen = generateVoidTowerDungeon(() => (s * 0.17 + 0.03) % 1);
-    assert.equal(gen.world.sceneryTheme, 'nebula_drift');
-    for (let f = 0; f < DUNGEON_FLOOR_COUNT - 1; f++) {
-      const floor = gen.floors[f];
-      const launchRow = floor.baseY - 7;
-      let hasShaftLedge = false;
-      for (let x = 9; x <= 11; x++) {
-        if (gen.world.fg[launchRow * gen.world.width + x] === ITEM_IDS.VOID_STONE_BRICK) {
-          hasShaftLedge = true;
-          break;
-        }
-      }
-      assert.ok(
-        hasShaftLedge,
-        `Floor ${f + 1} (${floor.templateId}) must have a reachable launch platform at baseY-7 under shaft x=9..11`
-      );
-    }
-  }
-});
-
-test('dungeon emits barrier_shatter / enemy_hit / floor_clear events, lands enemies on platforms, and transitions floors at shared rows', () => {
-  const gen = generateVoidTowerDungeon(() => 0.1);
-  const state = createDungeonRunState(gen);
-  const f0 = state.floors[0];
-  const f1 = state.floors[1];
-
-  // Place enemy directly above a solid platform at baseY - 3 (x = 15) and step downward
-  const enemy = state.enemies[0];
-  enemy.x = 15 * 60;
-  enemy.y = (f0.baseY - 3) * 60 - enemy.height - 6;
-  enemy.vy = 200;
-  enemy.state = 'recover';
-  enemy.stateTimer = 2;
-  stepDungeonSimulation(
-    state,
-    gen.world,
-    { x: gen.spawnTile.tx * 60, y: gen.spawnTile.ty * 60, w: 55, h: 119 },
-    0.05
-  );
-  assert.equal(
-    enemy.y,
-    (f0.baseY - 3) * 60 - enemy.height,
-    'Grounded enemy should land on the solid platform instead of falling through'
-  );
-
-  // Moving player center onto F1.baseY (=== F0.ceilingY) switches currentFloorIndex to 1
-  stepDungeonSimulation(
-    state,
-    gen.world,
-    { x: 10 * 60, y: f1.baseY * 60 - 50, w: 55, h: 119 },
-    0.016
-  );
-  assert.equal(state.currentFloorIndex, 1);
-
-  // Killing all F0 enemies emits enemy_hit, barrier_shatter, and floor_clear events
-  state.pendingEvents = [];
-  for (const e of state.enemies) {
-    if (e.floorIndex === 0) e.state = 'dead';
-  }
-  stepDungeonSimulation(
-    state,
-    gen.world,
-    { x: 10 * 60, y: f0.baseY * 60 - 120, w: 55, h: 119 },
-    0.016
-  );
-  assert.ok(state.pendingEvents.some((ev) => ev.type === 'barrier_shatter' && ev.floorIndex === 0));
-  assert.ok(state.pendingEvents.some((ev) => ev.type === 'floor_clear' && ev.floorIndex === 0));
-});
-

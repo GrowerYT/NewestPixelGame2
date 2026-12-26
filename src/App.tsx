@@ -1443,7 +1443,7 @@ export function App() {
       setDungeonSnapshot(snap);
     });
     setStage('playing');
-    showToast('Entered Void Tower Dungeon! Clear all 6 floors to reach the Summit Exit.');
+    showToast('Entered Void Dungeon! Clear all 6 rooms to reach the Exit Portal.');
   }, [showToast]);
   handleEnterVoidDungeonRef.current = handleEnterVoidDungeon;
 

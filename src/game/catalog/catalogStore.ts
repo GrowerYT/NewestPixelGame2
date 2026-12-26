@@ -119,6 +119,17 @@ export const GEM_STORE_LISTINGS: GemStoreListing[] = [
     ],
   },
   {
+    id: 'store_void_dungeon_key',
+    section: 'tools',
+    name: 'Void Dungeon Key',
+    description: 'Attunes the Entrance Portal to a 6-room horizontal Void Dungeon (2m window, consumed on entry).',
+    iconItemId: ITEM_IDS.VOID_DUNGEON_KEY,
+    gemPrice: 250,
+    grants: [
+      { itemId: ITEM_IDS.VOID_DUNGEON_KEY, qty: 1 },
+    ],
+  },
+  {
     id: 'store_display_block',
     section: 'blocks',
     name: 'Display Block',

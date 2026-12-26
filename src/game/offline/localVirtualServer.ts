@@ -722,6 +722,8 @@ export class LocalVirtualServer {
       wateringCanCharges: p.wateringCanCharges ?? 0,
       anglerMasteryLevel: p.anglerMasteryLevel ?? 1,
       anglerMasteryXp: p.anglerMasteryXp ?? 0,
+      voidMasteryLevel: p.voidMasteryLevel ?? 1,
+      voidMasteryXp: p.voidMasteryXp ?? 0,
       serverInfo: this.getServerInfo(),
     };
   }
@@ -811,6 +813,8 @@ export class LocalVirtualServer {
       wateringCanCharges: p.wateringCanCharges ?? 0,
       anglerMasteryLevel: p.anglerMasteryLevel ?? 1,
       anglerMasteryXp: p.anglerMasteryXp ?? 0,
+      voidMasteryLevel: p.voidMasteryLevel ?? 1,
+      voidMasteryXp: p.voidMasteryXp ?? 0,
       serverInfo: p.serverInfo,
       ...(notice ? { notice } : {}),
     });
