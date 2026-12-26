@@ -22,6 +22,7 @@ export interface GatewayPanelModalProps {
   activeGateway?: ActiveGatewayRecord | null;
   nowMs: number;
   onActivateKey: (keyItemId: number) => void;
+  onEnterDungeon?: (destinationId: string) => void;
   onClose: () => void;
   registry?: Readonly<Record<number, GatewayKeySpec>>;
 }
@@ -36,6 +37,7 @@ export const GatewayPanelModal: React.FC<GatewayPanelModalProps> = ({
   activeGateway = null,
   nowMs,
   onActivateKey,
+  onEnterDungeon,
   onClose,
   registry = GATEWAY_KEY_SPECS,
 }) => {

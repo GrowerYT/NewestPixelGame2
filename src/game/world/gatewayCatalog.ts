@@ -20,12 +20,25 @@ export interface ActiveGatewayRecord {
   expiresAtMs: number;
 }
 
+import { ITEM_IDS } from '../catalog/catalogIds.ts';
+
 /**
  * Extensible registry of Gateway-compatible temporary portal keys.
- * Intentionally hollow/empty at launch — future adventure scrolls and keys
- * plug into this map without touching UI, rendering, or migration code.
+ * VOID_DUNGEON_KEY (1400) is the first registered consumable Gateway key.
  */
-export const GATEWAY_KEY_SPECS: Record<number, GatewayKeySpec> = {};
+export const GATEWAY_KEY_SPECS: Record<number, GatewayKeySpec> = {
+  [ITEM_IDS.VOID_DUNGEON_KEY]: {
+    itemId: ITEM_IDS.VOID_DUNGEON_KEY,
+    label: 'Void Tower Key',
+    destinationId: 'void_tower',
+    destinationName: 'Void Tower Dungeon',
+    themeHex: '#a855f7',
+    secondaryHex: '#38bdf8',
+    durationMs: 15 * 60_000,
+    description:
+      'Attunes the Entrance Portal to a 6-floor procedural Void Tower. Consumed on entry.',
+  },
+};
 
 export function isGatewayKeyItemId(
   itemId: number,

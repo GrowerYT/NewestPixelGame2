@@ -1,0 +1,194 @@
+import React from 'react';
+import { Heart, Shield, Sparkles, Swords, Zap } from 'lucide-react';
+import { DUNGEON_POTION_SPECS } from '../../game/dungeon/dungeonCatalog.ts';
+import type { DungeonHudSnapshot } from '../../game/dungeon/dungeonSimulation.ts';
+
+export interface DungeonHudProps {
+  snapshot: DungeonHudSnapshot;
+  onUsePotion: (slotIndex: number) => void;
+  onRetreat: () => void;
+  onFinishSummary: () => void;
+}
+
+export const DungeonHud: React.FC<DungeonHudProps> = ({
+  snapshot,
+  onUsePotion,
+  onRetreat,
+  onFinishSummary,
+}) => {
+  const hpPct = Math.max(0, Math.min(100, Math.round((snapshot.hp / Math.max(1, snapshot.maxHp)) * 100)));
+
+  return (
+    <>
+      {/* Top Dungeon Status Bar */}
+      <div
+        data-testid="dungeon-hud-bar"
+        className="fixed top-[calc(10px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-30 pointer-events-auto hud-glass-surface px-3 py-2 flex flex-wrap items-center justify-center gap-3 max-w-[96vw] border-purple-400/60"
+      >
+        <div className="flex items-center gap-2">
+          <span className="font-pixel text-[11px] uppercase tracking-wider text-purple-200 whitespace-nowrap">
+            Floor {snapshot.currentFloor}/{snapshot.totalFloors}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-[#1e1b4b] border border-purple-400/45 text-[10px] font-mono-num text-purple-100 whitespace-nowrap">
+            {snapshot.floorCleared ? 'CLEAR' : `${snapshot.floorEnemiesRemaining} Left`}
+          </span>
+        </div>
+
+        {/* Persistent Run Health Bar */}
+        <div className="flex items-center gap-1.5">
+          <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <div className="relative w-24 sm:w-28 h-3 rounded-full bg-[#1a0a16] border border-rose-400/45 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-[width] duration-100"
+              style={{ width: `${hpPct}%` }}
+            />
+          </div>
+          <span className="text-[10px] font-mono-num font-bold text-rose-100 whitespace-nowrap">
+            {snapshot.hp}/{snapshot.maxHp}
+          </span>
+        </div>
+
+        {/* Active Combat Stats & Temporary Buffs (includes Knight Gear + Potions) */}
+        <div className="flex items-center gap-1.5 text-[10px] font-mono-num">
+          <span
+            data-testid="dungeon-hud-damage"
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-950/80 border border-orange-400/50 text-orange-200"
+            title={snapshot.gearBonusDamage > 0 ? `Includes +${snapshot.gearBonusDamage} Knight Sword DMG` : 'Base Attack Damage'}
+          >
+            <Swords className="w-3 h-3" />
+            {snapshot.effectiveDamage}
+          </span>
+          {snapshot.armorPct > 0 && (
+            <span
+              data-testid="dungeon-hud-armor"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-400/50 text-sky-200"
+              title={snapshot.gearBonusArmorPct > 0 ? `Includes +${snapshot.gearBonusArmorPct}% Knight Armor` : 'Armor Mitigation'}
+            >
+              <Shield className="w-3 h-3" />{snapshot.armorPct}%
+            </span>
+          )}
+          {snapshot.speedBonusPct > 0 && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-400/50 text-emerald-200">
+              <Zap className="w-3 h-3" />+{snapshot.speedBonusPct}%
+            </span>
+          )}
+        </div>
+
+        {/* Pooled Rewards */}
+        <div className="flex items-center gap-2 text-[10.5px] font-mono-num text-purple-100">
+          <span className="inline-flex items-center gap-1">
+            <Sparkles className="w-3 h-3 text-amber-300" />
+            {snapshot.pooledVoidCoins} Coins
+          </span>
+          <span className="text-sky-200">{snapshot.pooledVoidXp} XP</span>
+        </div>
+
+        <button
+          type="button"
+          data-testid="dungeon-retreat-btn"
+          onClick={onRetreat}
+          className="px-2 py-1 rounded bg-rose-950/80 border border-rose-400/50 text-[10px] font-pixel uppercase text-rose-100 hover:brightness-110 cursor-pointer"
+        >
+          Retreat
+        </button>
+      </div>
+
+      {/* Temporary 3-Slot Dungeon Potion Bar */}
+      {snapshot.status === 'active' && (
+        <div
+          data-testid="dungeon-potion-bar"
+          className="fixed bottom-[calc(86px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2"
+        >
+          {snapshot.potions.map((ptype, idx) => {
+            const spec = ptype ? DUNGEON_POTION_SPECS[ptype] : null;
+            return (
+              <button
+                key={idx}
+                type="button"
+                data-testid={`dungeon-potion-slot-${idx}`}
+                disabled={!spec}
+                onClick={() => onUsePotion(idx)}
+                title={spec ? `${spec.label} (${spec.shortLabel})` : `Empty Potion Slot ${idx + 1}`}
+                className={`relative w-14 h-12 rounded-lg hud-glass-surface flex flex-col items-center justify-center gap-0.5 text-[9.5px] font-pixel transition-transform ${
+                  spec
+                    ? 'cursor-pointer hover:brightness-115 active:scale-95 border-purple-300/75'
+                    : 'opacity-45 cursor-default border-slate-500/40'
+                }`}
+              >
+                <span className="absolute top-0.5 left-1 text-[8px] font-mono-num text-slate-300">
+                  {idx + 1}
+                </span>
+                {spec ? (
+                  <>
+                    <span
+                      className="w-3 h-3 rounded-full border border-white/70"
+                      style={{ backgroundColor: spec.colorHex }}
+                    />
+                    <span className="text-[8.5px] text-white whitespace-nowrap">{spec.shortLabel}</span>
+                  </>
+                ) : (
+                  <span className="text-[8px] text-slate-400">Empty</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Victory / Defeat Summary Modal */}
+      {snapshot.status !== 'active' && (
+        <div
+          data-testid="dungeon-summary-modal"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040714]/82 p-4"
+        >
+          <div className="w-full max-w-sm rounded-xl hud-glass-surface p-6 text-center flex flex-col gap-4 border-purple-400/70 shadow-2xl">
+            <h2
+              className={`font-pixel text-lg uppercase tracking-wider ${
+                snapshot.status === 'victory' ? 'text-amber-300' : 'text-rose-400'
+              }`}
+            >
+              {snapshot.status === 'victory' ? 'Void Tower Cleared!' : 'Dungeon Failed'}
+            </h2>
+            <div className="grid grid-cols-2 gap-2 text-xs font-mono-num text-slate-100">
+              <div className="p-2 rounded bg-[#071122]/80 border border-slate-700/60">
+                <div className="text-[10px] text-slate-400">Floors Cleared</div>
+                <div className="text-sm font-bold">{snapshot.floorsClearedCount}/{snapshot.totalFloors}</div>
+              </div>
+              <div className="p-2 rounded bg-[#071122]/80 border border-slate-700/60">
+                <div className="text-[10px] text-slate-400">Enemies Defeated</div>
+                <div className="text-sm font-bold">{snapshot.enemiesDefeated}</div>
+              </div>
+              <div className="p-2 rounded bg-[#071122]/80 border border-purple-500/40">
+                <div className="text-[10px] text-purple-300">Void Coins</div>
+                <div className="text-sm font-bold text-purple-200">
+                  {snapshot.status === 'victory' ? `+${snapshot.pooledVoidCoins}` : '0'}
+                </div>
+              </div>
+              <div className="p-2 rounded bg-[#071122]/80 border border-sky-500/40">
+                <div className="text-[10px] text-sky-300">Void XP</div>
+                <div className="text-sm font-bold text-sky-200">
+                  {snapshot.status === 'victory' ? `+${snapshot.pooledVoidXp}` : '0'}
+                </div>
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-300">
+              {snapshot.status === 'victory'
+                ? 'Your collected Void Coins and Void Mastery XP have been saved. Temporary dungeon stats and potions have expired.'
+                : 'No rewards were kept. Temporary dungeon stats and potions have expired.'}
+            </p>
+            <button
+              type="button"
+              data-testid="dungeon-return-home-btn"
+              onClick={onFinishSummary}
+              className="hud-glass-btn hud-glass-btn--cyan w-full py-2.5 font-pixel text-xs uppercase tracking-wider cursor-pointer"
+            >
+              Return to Homeworld
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

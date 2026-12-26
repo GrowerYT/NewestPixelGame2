@@ -6,12 +6,16 @@ import { BASE_CATALOG_ITEMS } from "./baseItems.ts";
 import { registerArchitecturalCatalogEntries } from "./architecturalPacks.ts";
 import { CROP_SPECS, isCropBlock, isCropSeed, registerCropCatalogEntries } from "./crops.ts";
 import { FARMABLE_SPECS, isFarmableMiscItem, registerFarmableCatalogEntries } from "./farmables.ts";
+import { VOID_DUNGEON_ITEMS } from "../dungeon/dungeonCatalog.ts";
 
 export const CATALOG: Record<number, ItemDefinition> = {
   ...POND_CATALOG_ENTRIES,
   ...BASE_CATALOG_ITEMS,
 };
 
+for (const item of VOID_DUNGEON_ITEMS) {
+  CATALOG[item.id] = item;
+}
 registerCropCatalogEntries(CATALOG);
 registerArchitecturalCatalogEntries(CATALOG);
 registerFarmableCatalogEntries(CATALOG);
