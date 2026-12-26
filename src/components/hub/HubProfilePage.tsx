@@ -36,6 +36,8 @@ import { MasteryCoinMedallionIcon } from '../hud/masteryCoinIcons.tsx';
 import { SegmentedExperienceBar } from '../hud/profileHudTextures.tsx';
 import { RoleBadgeIcon } from '../hud/RoleBadgeIcon.tsx';
 import { PixelCornerRivets } from '../ui/PixelUiTextures.tsx';
+import { SlidingTabBar, staggerStyle } from '../ui/MotionPrimitives.tsx';
+import { useAnimatedPresence } from '../ui/useAnimatedPresence.ts';
 import { HubAvatarStage } from './HubAvatarStage.tsx';
 import {
   computeSafeProgressPct,
@@ -241,6 +243,9 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewPresence = useAnimatedPresence(pendingPreview, { exitMs: 135 });
+  const noticePresence = useAnimatedPresence(backupNotice, { exitMs: 120 });
+  const errorPresence = useAnimatedPresence(backupError, { exitMs: 120 });
 
   const soloAchievements = useMemo(() => filterSoloAchievements(ACHIEVEMENTS), []);
 
@@ -464,7 +469,7 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
             />
             <div className="min-w-0 flex-1">
               {!editingName ? (
-                <div className="flex items-center gap-1.5 min-w-0">
+                <div className="hub-inline-morph flex items-center gap-1.5 min-w-0">
                   <RoleBadgeIcon kind="owner" className="w-4 h-4 shrink-0" />
                   <h1
                     data-testid="hub-profile-name"
@@ -485,13 +490,16 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                     }}
                     title="Rename Explorer"
                     aria-label="Rename Explorer"
-                    className="p-1 rounded-[6px] border border-[#36628f]/45 bg-[#081a36]/80 text-[#7dd3fc] hover:border-[#38bdf8] cursor-pointer shrink-0"
+                    className="hub-press-btn p-1 rounded-[6px] border border-[#36628f]/45 bg-[#081a36]/80 text-[#7dd3fc] hover:border-[#38bdf8] cursor-pointer shrink-0"
                   >
                     <Pencil className="w-3 h-3" />
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSaveName} className="flex items-center gap-1.5 flex-wrap">
+                <form
+                  onSubmit={handleSaveName}
+                  className="hub-inline-morph flex items-center gap-1.5 flex-wrap"
+                >
                   <input
                     type="text"
                     data-testid="hub-profile-rename-input"
@@ -505,7 +513,7 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                     type="submit"
                     data-testid="hub-profile-rename-save"
                     disabled={busy}
-                    className="p-1 rounded-[6px] border border-[#34d399]/70 bg-[#065f46] text-[#ecfdf5] cursor-pointer"
+                    className="hub-press-btn p-1 rounded-[6px] border border-[#34d399]/70 bg-[#065f46] text-[#ecfdf5] cursor-pointer"
                     aria-label="Save Explorer Name"
                   >
                     <Check className="w-3 h-3" />
@@ -516,7 +524,7 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                       setEditingName(false);
                       setNameError(null);
                     }}
-                    className="p-1 rounded-[6px] border border-[#36628f]/60 bg-[#0a1d3a] text-[#96b7d8] cursor-pointer"
+                    className="hub-press-btn p-1 rounded-[6px] border border-[#36628f]/60 bg-[#0a1d3a] text-[#96b7d8] cursor-pointer"
                     aria-label="Cancel Rename"
                   >
                     <X className="w-3 h-3" />
@@ -698,11 +706,12 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
               {/* Compact Icon-First Crop Unlock Grid */}
               <div className="rounded-[10px] bg-[#06142a]/85 p-2.5 flex flex-col gap-2">
                 <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5">
-                  {cropUnlockRoadmap.map(({ spec, requiredLevel, unlocked }) => (
+                  {cropUnlockRoadmap.map(({ spec, requiredLevel, unlocked }, idx) => (
                     <div
                       key={spec.seedId}
+                      style={staggerStyle(idx, 18, 160)}
                       title={`${spec.name} (Lv.${requiredLevel})`}
-                      className={`rounded-[7px] border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
+                      className={`alteria-stagger-item rounded-[7px] border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
                         unlocked
                           ? 'alteria-slot-equipped'
                           : 'border-[#36628f]/35 bg-[#040d1f]/80 opacity-65'
@@ -754,25 +763,20 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
           {activeView === 'achievements' && (
             <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
               <div className="flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                  {HUB_ACHIEVEMENT_FILTER_ORDER.map((f) => {
-                    const active = achFilter === f;
-                    return (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => handleSelectAchFilter(f)}
-                        className={`hub-press-btn min-h-[30px] px-2.5 py-0.5 rounded-[7px] border font-pixel text-[10px] whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'alteria-slot-active-cyan text-[#f0f9ff]'
-                            : 'alteria-subcard-textured text-[#96b7d8] hover:text-[#ecf6ff]'
-                        }`}
-                      >
-                        {ACHIEVEMENT_FILTER_LABELS[f]}
-                      </button>
-                    );
-                  })}
-                </div>
+                <SlidingTabBar
+                  tabs={HUB_ACHIEVEMENT_FILTER_ORDER.map((f) => ({
+                    id: f,
+                    label: ACHIEVEMENT_FILTER_LABELS[f],
+                  }))}
+                  activeId={achFilter}
+                  onSelect={(f) => handleSelectAchFilter(f)}
+                  className="p-0.5 rounded-[8px] bg-[#06142a]/85 border border-[#36628f]/45 overflow-x-auto no-scrollbar gap-0.5"
+                  tabClassName="min-h-[28px] px-2.5 py-0.5 rounded-[6px] font-pixel text-[10px] whitespace-nowrap cursor-pointer"
+                  activeTabClassName="text-[#f0f9ff]"
+                  inactiveTabClassName="text-[#96b7d8] hover:text-[#ecf6ff]"
+                  indicatorClassName="top-0.5 bottom-0.5 rounded-[6px] alteria-slot-active-cyan"
+                  ariaLabel="Achievement filter"
+                />
                 <span className="font-mono-num text-[11px] font-bold text-[#96b7d8] shrink-0">
                   {claimedAchievements.length}/{soloAchievements.length}
                 </span>
@@ -789,10 +793,11 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                     None
                   </div>
                 ) : (
-                  achPaginated.pageItems.map(({ def, progress, pct, claimed, ready }) => (
+                  achPaginated.pageItems.map(({ def, progress, pct, claimed, ready }, idx) => (
                     <div
                       key={def.id}
-                      className={`rounded-[9px] border px-2.5 py-2 flex flex-col gap-1.5 ${
+                      style={staggerStyle(idx, 24, 150)}
+                      className={`alteria-stagger-item rounded-[9px] border px-2.5 py-2 flex flex-col gap-1.5 ${
                         claimedAnimId === def.id ? 'hub-reward-pop' : ''
                       } ${
                         ready
@@ -970,10 +975,15 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                     <span>Import</span>
                   </button>
                 </div>
-                {pendingPreview && (
-                  <div className="rounded-[8px] border border-[#38bdf8]/60 bg-[#081b38]/92 p-2 flex items-center justify-between gap-2 text-[11px]">
+                {previewPresence.mounted && previewPresence.renderedValue && (
+                  <div
+                    className={`rounded-[8px] border border-[#38bdf8]/60 bg-[#081b38]/92 p-2 flex items-center justify-between gap-2 text-[11px] ${
+                      previewPresence.isExiting ? 'hud-pill-exit' : 'hub-inline-morph'
+                    }`}
+                  >
                     <span className="font-pixel text-[#7dd3fc] truncate">
-                      {pendingPreview.explorerName} · {pendingPreview.worldName}
+                      {previewPresence.renderedValue.explorerName} ·{' '}
+                      {previewPresence.renderedValue.worldName}
                     </span>
                     <div className="flex gap-1.5 shrink-0">
                       <button
@@ -997,10 +1007,24 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                     </div>
                   </div>
                 )}
-                {backupNotice && (
-                  <div className="text-[10.5px] text-[#6ee7b7]">{backupNotice}</div>
+                {noticePresence.mounted && noticePresence.renderedValue && (
+                  <div
+                    className={`text-[10.5px] text-[#6ee7b7] ${
+                      noticePresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+                    }`}
+                  >
+                    {noticePresence.renderedValue}
+                  </div>
                 )}
-                {backupError && <div className="text-[10.5px] text-[#fca5a5]">{backupError}</div>}
+                {errorPresence.mounted && errorPresence.renderedValue && (
+                  <div
+                    className={`text-[10.5px] text-[#fca5a5] ${
+                      errorPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+                    }`}
+                  >
+                    {errorPresence.renderedValue}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1 shrink-0">
@@ -1008,7 +1032,7 @@ export const HubProfilePage: React.FC<HubProfilePageProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmResetAll(false)}
-                    className="alteria-utility-btn px-2.5 py-1.5 text-[10.5px]"
+                    className="alteria-utility-btn hub-inline-morph px-2.5 py-1.5 text-[10.5px]"
                   >
                     Cancel
                   </button>

@@ -24,6 +24,8 @@ import {
 import { DEFAULT_QUEST_ENTRIES, ProfileQuestPadView } from './profileQuestPadView.tsx';
 import { RoleBadgeIcon } from './RoleBadgeIcon.tsx';
 import { validateProgressRatio } from './topHudReactiveValues.ts';
+import { soundEngine } from '../../game/core/audio.ts';
+import { staggerStyle } from '../ui/MotionPrimitives.tsx';
 
 export interface InspectedMasteryRequest {
   kind: MasteryCoinDisciplineKind;
@@ -64,6 +66,7 @@ export interface ProfileDrawerModalProps {
   onClearInspectedMastery?: (seq?: number) => void;
   triggerButtonRef?: React.RefObject<HTMLButtonElement | null>;
   drawerShellRef?: React.RefObject<HTMLDivElement | null>;
+  hideTrigger?: boolean;
 }
 
 export const MASTERY_INSPECT_HIGHLIGHT_MS = 2600;
@@ -139,6 +142,7 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
   onClearInspectedMastery,
   triggerButtonRef,
   drawerShellRef,
+  hideTrigger = false,
 }) => {
   void _inventory;
   void _equipped;
@@ -146,10 +150,12 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
   void _lastXpPulseKind;
   const isAdmin = role === 'admin';
   const [profileTab, setProfileTab] = useState<'wallet' | 'quests' | 'achievements'>('wallet');
+  const [profileTabDir, setProfileTabDir] = useState<1 | -1>(1);
   const [panelMounted, setPanelMounted] = useState<boolean>(expanded);
-  const [panelOpenVisual, setPanelOpenVisual] = useState<boolean>(expanded);
+  const [panelOpenVisual, setPanelOpenVisual] = useState<boolean>(hideTrigger ? false : expanded);
   const [openCycleSeq, setOpenCycleSeq] = useState<number>(0);
   const panelMountedRef = useRef<boolean>(expanded);
+  const wasExpandedRef = useRef<boolean>(hideTrigger ? false : expanded);
   const internalTriggerRef = useRef<HTMLButtonElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -179,6 +185,10 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
     let raf2 = 0;
 
     if (expanded) {
+      if (!wasExpandedRef.current) {
+        soundEngine.uiModalOpen();
+      }
+      wasExpandedRef.current = true;
       setOpenCycleSeq((s) => s + 1);
       panelMountedRef.current = true;
       setPanelMounted(true);
@@ -188,6 +198,10 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
         });
       });
     } else {
+      if (wasExpandedRef.current) {
+        soundEngine.uiModalClose();
+      }
+      wasExpandedRef.current = false;
       setPanelOpenVisual(false);
       clearHighlightTimer();
       if (inspectedMastery !== null) {
@@ -252,7 +266,14 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
     'achievements',
   ];
 
-  const handleSelectTab = (tab: 'wallet' | 'quests' | 'achievements') => {
+  const handleSelectTab = (tab: 'wallet' | 'quests' | 'achievements', explicitDir?: -1 | 1) => {
+    if (tab !== profileTab) {
+      const oldIdx = PROFILE_TABS.indexOf(profileTab);
+      const newIdx = PROFILE_TABS.indexOf(tab);
+      const dir: -1 | 1 = explicitDir ?? (newIdx >= oldIdx ? 1 : -1);
+      setProfileTabDir(dir);
+      soundEngine.uiTabSlide(dir);
+    }
     setProfileTab(tab);
     if (tab !== 'wallet' && inspectedMastery !== null) {
       clearHighlightTimer();
@@ -263,7 +284,7 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
   const handleCycleTab = (delta: -1 | 1) => {
     const idx = PROFILE_TABS.indexOf(profileTab);
     const nextTab = PROFILE_TABS[(idx + delta + PROFILE_TABS.length) % PROFILE_TABS.length];
-    handleSelectTab(nextTab);
+    handleSelectTab(nextTab, delta);
   };
 
   const nextCropXp = masteryXpForNextLevel(
@@ -326,6 +347,10 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
     },
   ];
 
+  if (hideTrigger && !panelMounted) {
+    return null;
+  }
+
   return (
     <div
       className={`pointer-events-auto flex flex-col items-start max-w-full ${
@@ -333,6 +358,7 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
       }`}
     >
       {/* Collapsed Top-Left Compact Minimalistic Profile Plate (Visual Texture Core + Embedded Level Progression) */}
+      {!hideTrigger && (
       <div
         className={`${profileWidthClass} rounded-[10px] transition-[opacity,transform] duration-200 ${
           expanded ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
@@ -404,6 +430,7 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
           />
         </button>
       </div>
+      )}
 
       {/* Subtle World-Preserving Click-Away Scrim */}
       {panelMounted && (
@@ -662,8 +689,11 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
             >
               {profileTab === 'wallet' && (
                 <div
+                  key="profile-wallet"
                   data-testid="profile-wallet-panel"
-                  className="flex flex-col gap-2 overflow-y-auto pr-0.5 pb-1 hud-subview-enter"
+                  className={`flex flex-col gap-2 overflow-y-auto pr-0.5 pb-1 ${
+                    profileTabDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+                  }`}
                 >
                   {/* Currency Balances Row */}
                   <div className="flex flex-col gap-1.5">
@@ -884,7 +914,9 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
               {profileTab === 'achievements' && (
                 <div
                   key="profile-achievements"
-                  className="flex flex-col gap-1.5 min-h-0 flex-1 overflow-y-auto pr-0.5 pb-1.5 hud-subview-enter"
+                  className={`flex flex-col gap-1.5 min-h-0 flex-1 overflow-y-auto pr-0.5 pb-1.5 ${
+                    profileTabDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+                  }`}
                 >
                   <div className="flex items-center justify-between px-0.5 text-[10.5px]">
                     <span
@@ -904,7 +936,7 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    {ACHIEVEMENTS.map((ach) => {
+                    {ACHIEVEMENTS.map((ach, idx) => {
                       const progress = Math.min(ach.target, stats[ach.statKey] ?? 0);
                       const pct = ach.target > 0 ? Math.min(100, (progress / ach.target) * 100) : 0;
                       const claimed = claimedAchievements.includes(ach.id);
@@ -913,7 +945,8 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
                       return (
                         <div
                           key={ach.id}
-                          className={`rounded-[9px] border px-2.5 py-2 flex flex-col gap-1.5 ${
+                          style={staggerStyle(idx, 18, 160)}
+                          className={`alteria-stagger-item rounded-[9px] border px-2.5 py-2 flex flex-col gap-1.5 ${
                             ready
                               ? 'bg-[#092720]/92 border-[#34d399]/75 shadow-[0_0_12px_rgba(52,211,153,0.16)]'
                               : isAdmin
@@ -983,7 +1016,14 @@ export const ProfileDrawerModal: React.FC<ProfileDrawerModalProps> = ({
               )}
 
               {profileTab === 'quests' && (
-                <ProfileQuestPadView isAdmin={isAdmin} />
+                <div
+                  key="profile-quests"
+                  className={`flex-1 min-h-0 flex flex-col ${
+                    profileTabDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+                  }`}
+                >
+                  <ProfileQuestPadView isAdmin={isAdmin} />
+                </div>
               )}
             </div>
           </div>

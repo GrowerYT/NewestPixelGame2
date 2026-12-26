@@ -31,6 +31,11 @@
   --alteria-font-display: "Pixelify Sans", "Plus Jakarta Sans", system-ui, sans-serif;
   --alteria-font-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --alteria-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --motion-fast: 145ms;
+  --motion-med: 220ms;
+  --motion-exit: 140ms;
+  --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
 }
 
 @layer base {

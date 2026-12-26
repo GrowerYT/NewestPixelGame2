@@ -65,6 +65,7 @@ import {
   type StoreQuantityMap,
   type VendorActionPayload,
 } from "./marketplace/marketplaceWidgets.tsx";
+import { staggerStyle } from '../ui/MotionPrimitives.tsx';
 export type { VendorActionPayload };
 export interface HubMarketplacePageProps {
   gems: number;
@@ -97,6 +98,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
 }) => {
   const [selectedStore, setSelectedStore] = useState<MarketplaceStoreId | 'directory'>('directory');
   const [selectedCategory, setSelectedCategory] = useState<MarketplaceCategoryId | null>(null);
+  const [navDir, setNavDir] = useState<'forward' | 'back'>('forward');
   const [storeQtys, setStoreQtys] = useState<StoreQuantityMap>(loadSavedStoreQtys);
   const [expandedProductKey, setExpandedProductKey] = useState<string | null>(null);
 
@@ -137,6 +139,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
 
   const openStore = (storeId: MarketplaceStoreId) => {
     onUiClick();
+    setNavDir('forward');
     setExpandedProductKey(null);
     setSelectedCategory(null);
     setSelectedStore(storeId);
@@ -144,18 +147,21 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
 
   const openCategory = (categoryId: MarketplaceCategoryId) => {
     onUiClick();
+    setNavDir('forward');
     setExpandedProductKey(null);
     setSelectedCategory(categoryId);
   };
 
   const exitCategoryToStoreHome = () => {
     onUiClick();
+    setNavDir('back');
     setExpandedProductKey(null);
     setSelectedCategory(null);
   };
 
   const exitStoreToDirectory = () => {
     onUiClick();
+    setNavDir('back');
     setExpandedProductKey(null);
     setSelectedCategory(null);
     setSelectedStore('directory');
@@ -200,8 +206,11 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
   if (selectedStore === 'directory') {
     return (
       <div
+        key={`market-dir-${navDir}`}
         data-testid="hub-marketplace-directory"
-        className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#040a17]"
+        className={`flex-1 min-h-0 flex flex-col overflow-hidden bg-[#040a17] ${
+          navDir === 'back' ? 'hub-subview-left' : 'hub-subview-right'
+        }`}
         style={{
           backgroundImage:
             'radial-gradient(circle at 50% 0%, rgba(56,189,248,0.12), transparent 55%)',
@@ -237,7 +246,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
 
         {/* 3 Full-Viewport Storefront Banners with Stepped Pixel Outlines, Rivets & Embossed Titles */}
         <div className="flex-1 min-h-0 flex flex-col gap-3.5 p-3 sm:p-5 overflow-y-auto">
-          {MARKETPLACE_STORES.map((store) => {
+          {MARKETPLACE_STORES.map((store, idx) => {
             const art = STORE_ART[store.id];
             const palette = STORE_PIXEL_PALETTES[store.id];
             return (
@@ -247,10 +256,11 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                 data-testid={`marketplace-store-card-${store.id}`}
                 onClick={() => openStore(store.id)}
                 style={{
+                  ...staggerStyle(idx, 36, 140),
                   borderColor: palette.rim,
                   boxShadow: `0 0 0 2px ${palette.outer}, 0 8px 24px rgba(0,0,0,0.68), inset 0 1px 0 ${palette.accent}55`,
                 }}
-                className="group relative flex-1 min-h-[140px] w-full rounded-[12px] border-2 overflow-hidden text-left cursor-pointer transition-all duration-150 hover:brightness-110 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bae6fd]"
+                className="alteria-stagger-item group relative flex-1 min-h-[140px] w-full rounded-[12px] border-2 overflow-hidden text-left cursor-pointer transition-all duration-150 hover:brightness-110 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bae6fd]"
               >
                 {/* Storefront Pixel Art Banner Texture */}
                 <img
@@ -324,12 +334,15 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
 
   return (
     <div
+      key={`market-${selectedStore}-${selectedCategory ?? 'home'}-${navDir}`}
       data-testid={
         activeCategoryMeta
           ? `hub-marketplace-category-${activeCategoryMeta.id}`
           : `hub-marketplace-store-${selectedStore}`
       }
-      className={`flex-1 min-h-0 flex flex-col overflow-hidden ${theme.pageBg}`}
+      className={`flex-1 min-h-0 flex flex-col overflow-hidden ${theme.pageBg} ${
+        navDir === 'back' ? 'hub-subview-left' : 'hub-subview-right'
+      }`}
       style={theme.pageBackdropStyle}
     >
       {/* Bespoke Storefront / Category Header */}
@@ -518,7 +531,7 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
               data-testid={`marketplace-category-selector-${selectedStore}`}
               className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
             >
-              {storeCategories.map((cat) => {
+              {storeCategories.map((cat, idx) => {
                 const count = getCategoryItemCount(cat.id);
                 const currencyLabel = MARKETPLACE_CURRENCY_META[cat.currency].label;
                 const catPalette = CATEGORY_PIXEL_PALETTES[cat.id];
@@ -531,11 +544,12 @@ export const HubMarketplacePage: React.FC<HubMarketplacePageProps> = ({
                     data-testid={`marketplace-category-card-${cat.id}`}
                     onClick={() => openCategory(cat.id)}
                     style={{
+                      ...staggerStyle(idx, 28, 160),
                       borderColor: catPalette.rim,
                       background: `linear-gradient(180deg, ${catPalette.bgTop} 0%, ${catPalette.bgBot} 100%)`,
                       boxShadow: `0 0 0 2px ${catPalette.outer}, 0 6px 18px rgba(0,0,0,0.55), inset 0 1px 0 ${catPalette.accent}45`,
                     }}
-                    className="group hub-press-btn relative text-left rounded-[12px] border-2 p-4 flex items-center justify-between gap-4 transition-all duration-150 cursor-pointer min-h-[112px] overflow-hidden hover:brightness-110 active:translate-y-[1px]"
+                    className="alteria-stagger-item group hub-press-btn relative text-left rounded-[12px] border-2 p-4 flex items-center justify-between gap-4 transition-all duration-150 cursor-pointer min-h-[112px] overflow-hidden hover:brightness-110 active:translate-y-[1px]"
                   >
                     <PixelCornerRivetsSvg palette={catPalette} inset="1" />
 

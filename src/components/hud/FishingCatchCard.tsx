@@ -21,13 +21,18 @@ export interface PondCatchCardData {
 export interface FishingCatchCardProps {
   data: PondCatchCardData;
   onDismiss: () => void;
+  exiting?: boolean;
 }
 
 /**
  * Compact Catch Card morphing out of the 3-stage fish leap apex.
  * Dismisses instantly on tap/click or when starting the next cast.
  */
-export const FishingCatchCard: React.FC<FishingCatchCardProps> = ({ data, onDismiss }) => {
+export const FishingCatchCard: React.FC<FishingCatchCardProps> = ({
+  data,
+  onDismiss,
+  exiting = false,
+}) => {
   const nextXp = anglerXpForNextLevel(data.anglerMasteryLevel);
   const xpPct = Math.min(100, Math.round((data.anglerMasteryXp / Math.max(1, nextXp)) * 100));
 
@@ -35,8 +40,12 @@ export const FishingCatchCard: React.FC<FishingCatchCardProps> = ({ data, onDism
     <button
       type="button"
       data-testid="fishing-catch-card"
-      onClick={onDismiss}
-      className="fixed left-1/2 top-24 -translate-x-1/2 z-50 w-72 rounded-2xl border border-sky-300/50 bg-[#061529]/95 p-3.5 text-left text-sky-50 shadow-2xl transition hover:border-sky-200/80"
+      onClick={() => {
+        if (!exiting) onDismiss();
+      }}
+      className={`fixed left-1/2 top-24 -translate-x-1/2 z-50 w-72 rounded-2xl border border-sky-300/50 bg-[#061529]/95 p-3.5 text-left text-sky-50 shadow-2xl transition hover:border-sky-200/80 ${
+        exiting ? 'hud-window-exit pointer-events-none' : 'hud-window-enter'
+      }`}
     >
       <div className="flex items-center gap-3">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-sky-400/40 bg-sky-950/80">

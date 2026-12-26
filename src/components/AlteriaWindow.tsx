@@ -1,6 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
+import { soundEngine } from '../game/core/audio.ts';
 import { PixelCornerRivets } from './ui/PixelUiTextures.tsx';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
+
+export const ModalExitContext = createContext<boolean>(false);
 
 export interface AlteriaWindowProps {
   title: React.ReactNode;
@@ -15,6 +18,7 @@ export interface AlteriaWindowProps {
   heightClass?: string;
   accent?: 'cyan' | 'gold' | 'teal' | 'emerald';
   dismissOnBackdrop?: boolean;
+  exiting?: boolean;
   children: React.ReactNode;
 }
 
@@ -39,39 +43,71 @@ export const AlteriaWindow: React.FC<AlteriaWindowProps> = React.memo(
     heightClass = 'max-h-[88dvh]',
     accent = 'cyan',
     dismissOnBackdrop = true,
+    exiting = false,
     children,
   }) => {
+    const contextExiting = useContext(ModalExitContext);
+    const isExiting = Boolean(exiting || contextExiting);
+    const playedCloseRef = useRef(false);
+
+    useEffect(() => {
+      soundEngine.uiModalOpen();
+    }, []);
+
+    useEffect(() => {
+      if (isExiting && !playedCloseRef.current) {
+        playedCloseRef.current = true;
+        soundEngine.uiModalClose();
+      } else if (!isExiting) {
+        playedCloseRef.current = false;
+      }
+    }, [isExiting]);
+
     useEffect(() => {
       const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !isExiting) {
           e.stopPropagation();
           onClose();
         }
       };
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [onClose]);
+    }, [onClose, isExiting]);
 
     return (
       <div
         data-testid={testId ? `${testId}-backdrop` : undefined}
-        onClick={dismissOnBackdrop ? onClose : undefined}
+        onClick={dismissOnBackdrop && !isExiting ? onClose : undefined}
         style={{
           paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
           paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
           paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
           paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
         }}
-        className="hud-backdrop-enter fixed inset-0 z-50 bg-[#020612]/76 flex items-end sm:items-center justify-center pointer-events-auto"
+        className={`${
+          isExiting ? 'hud-backdrop-exit' : 'hud-backdrop-enter'
+        } fixed inset-0 z-50 bg-[#020612]/76 flex items-end sm:items-center justify-center pointer-events-auto`}
       >
         <div
           data-testid={testId}
           role="dialog"
           aria-modal="true"
           onClick={(e) => e.stopPropagation()}
-          className={`hub-modal-spring alteria-window relative w-full ${maxWidthClass} ${heightClass} flex flex-col overflow-hidden rounded-t-[16px] sm:rounded-[12px]`}
+          className={`${
+            isExiting ? 'hud-modal-responsive-exit' : 'hud-modal-responsive-enter'
+          } alteria-window relative w-full ${maxWidthClass} ${heightClass} flex flex-col overflow-hidden rounded-t-[16px] sm:rounded-[12px]`}
         >
           <PixelCornerRivets accent={accent} />
+          {!isExiting && (
+            <div
+              aria-hidden="true"
+              className="alteria-modal-sheen absolute inset-y-0 left-0 w-[42%] z-20"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(186, 230, 253, 0.14) 48%, transparent 100%)',
+              }}
+            />
+          )}
           <div
             aria-hidden="true"
             className="sm:hidden flex justify-center pt-1.5 pb-0.5 bg-[#152648]/95 shrink-0"

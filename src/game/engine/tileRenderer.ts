@@ -16,6 +16,7 @@ import {
 import { pickDeterministicTileVariant } from "../blockTextures30.ts";
 import { sharedTileAtlas } from "../tileAtlas.ts";
 import { isEnhancedGeneratorItem } from "../generatorSprites.ts";
+import { drawDungeonTile } from "../dungeon/dungeonArt.ts";
 import {
   computeBackgroundDepthShadowRects,
   computeForegroundDepthPolishRects,
@@ -30,7 +31,6 @@ import {
 import { getBiomeLightingTint, isEmissiveTile } from "../lighting/lightCatalog.ts";
 import { isHomeworldV2 } from "../homeworld.ts";
 import { resolvePlazaLandmarkAnchor } from "../tileRegistry.ts";
-import { drawDungeonTile } from "../dungeon/dungeonArt.ts";
 import type { WorldState } from "../worldGen.ts";
 import type { VisualSettings } from "../postfx/qualityConfig.ts";
 
@@ -335,6 +335,10 @@ export function paintTileToContext(
     const idx = ty * w + tx;
     const bgId = host.world.bg[idx];
     const fgId = host.world.fg[idx];
+    if (fgId === ITEM_IDS.VOID_STONE_BRICK || fgId === ITEM_IDS.VOID_BARRIER || fgId === ITEM_IDS.VOID_EXIT_PORTAL) {
+      drawDungeonTile(targetCtx, fgId, px, py, performance.now());
+      return;
+    }
     const fgDef = CATALOG[fgId];
 
     const aboveFg = ty > 0 ? host.world.fg[(ty - 1) * w + tx] : ITEM_IDS.AIR;

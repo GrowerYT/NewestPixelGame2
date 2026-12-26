@@ -85,4 +85,48 @@ export function saveVisualSettings(settings: VisualSettings): void {
   } catch {
     // Ignore storage quota or privacy errors
   }
+  applyReducedMotionDocumentFlag(settings.reducedMotion);
 }
+
+export function applyReducedMotionDocumentFlag(reducedMotion?: boolean): boolean {
+  const resolved =
+    typeof reducedMotion === 'boolean'
+      ? reducedMotion || detectPrefersReducedMotion()
+      : isEffectiveReducedMotion();
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.reducedMotion = resolved ? 'true' : 'false';
+  }
+  return resolved;
+}
+
+export function isEffectiveReducedMotion(): boolean {
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement?.dataset?.reducedMotion === 'true'
+  ) {
+    return true;
+  }
+  if (detectPrefersReducedMotion()) {
+    return true;
+  }
+  return loadVisualSettings().reducedMotion;
+}
+
+export function subscribeReducedMotionChange(
+  onChange: (reduced: boolean) => void
+): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const handler = () => {
+    const effective = applyReducedMotionDocumentFlag();
+    onChange(effective);
+  };
+  if (typeof mq.addEventListener === 'function') {
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }
+  return () => {};
+}
+

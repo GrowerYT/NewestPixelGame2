@@ -182,6 +182,8 @@ export interface SoloProfileRecord {
   wateringCanCharges?: number;
   anglerMasteryLevel?: number;
   anglerMasteryXp?: number;
+  voidMasteryXp?: number;
+  voidMasteryLevel?: number;
   rodProgress?: Record<number, { level: number; xp: number; mkRank: RodMkRank }>;
   maxInventorySlots: number;
   ownedWorldName: string;

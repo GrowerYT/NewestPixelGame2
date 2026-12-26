@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   VISUAL_QUALITY_TIERS,
+  applyReducedMotionDocumentFlag,
   loadVisualSettings,
   saveVisualSettings,
   type VisualQualityTier,
@@ -26,6 +27,7 @@ export const VisualFxSettingsPanel: React.FC<VisualFxSettingsPanelProps> = ({ on
     const next: VisualSettings = { ...settings, ...partial };
     setSettings(next);
     saveVisualSettings(next);
+    applyReducedMotionDocumentFlag(next.reducedMotion);
     onChange?.(next);
   };
 

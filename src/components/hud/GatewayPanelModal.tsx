@@ -163,13 +163,25 @@ export const GatewayPanelModal: React.FC<GatewayPanelModalProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="shrink-0 text-right">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Remaining
-                </p>
-                <p className="text-sm font-bold tabular-nums text-sky-300">
-                  {formatGatewayCountdown(liveActiveGateway.expiresAtMs, nowMs)}
-                </p>
+              <div className="flex shrink-0 items-center gap-2.5">
+                <div className="text-right">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Remaining
+                  </p>
+                  <p className="text-sm font-bold tabular-nums text-sky-300">
+                    {formatGatewayCountdown(liveActiveGateway.expiresAtMs, nowMs)}
+                  </p>
+                </div>
+                {onEnterDungeon && (
+                  <button
+                    type="button"
+                    data-testid="gateway-enter-dungeon-btn"
+                    onClick={() => onEnterDungeon(liveActiveGateway.destinationId)}
+                    className="min-h-[36px] rounded-lg border border-purple-400/75 bg-purple-700/80 px-3 py-1.5 text-xs font-bold text-white shadow transition-colors hover:bg-purple-600 cursor-pointer"
+                  >
+                    Enter
+                  </button>
+                )}
               </div>
             </div>
           )}

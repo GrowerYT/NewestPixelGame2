@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import type { WardrobeCategoryKey } from "../../../game/rules.ts";
 import { WindowCloseButton } from "../../WindowCloseButton.tsx";
 import { PixelCornerRivets } from "../../ui/PixelUiTextures.tsx";
+import { useAnimatedPresence } from "../../ui/useAnimatedPresence.ts";
 import type { SortOptionSpec } from "../InventoryManagementBar.tsx";
 import type { BackpackSortMode, WardrobeSortMode } from "../inventoryItemMeta.ts";
 
@@ -66,16 +67,23 @@ export const AdminDrilldownSheet: React.FC<{
   onClose: () => void;
   children: React.ReactNode;
 }> = ({ open, title, subtitle, icon, maxHeightClass = 'max-h-[76%]', testId, onClose, children }) => {
-  if (!open) return null;
+  const presence = useAnimatedPresence(open, { exitMs: 145 });
+  if (!presence.mounted) return null;
   return (
     <div
       data-testid={testId}
-      className="absolute inset-0 z-40 flex flex-col justify-end bg-[#020813]/72"
+      className={`absolute inset-0 z-40 flex flex-col justify-end bg-[#020813]/72 ${
+        presence.isExiting ? 'hud-backdrop-exit' : 'hud-backdrop-enter'
+      }`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !presence.isExiting) onClose();
       }}
     >
-      <div className={`w-full ${maxHeightClass} rounded-t-[14px] alteria-window !rounded-b-none shadow-2xl flex flex-col overflow-hidden`}>
+      <div
+        className={`w-full ${maxHeightClass} rounded-t-[14px] alteria-window !rounded-b-none shadow-2xl flex flex-col overflow-hidden ${
+          presence.isExiting ? 'hud-sheet-exit' : 'hud-sheet-enter'
+        }`}
+      >
         <div className="alteria-header-weave flex items-center justify-between gap-2 px-3 py-2 !rounded-t-[12px]">
           <div className="flex items-center gap-2 min-w-0">
             {icon}
@@ -117,10 +125,20 @@ export const AdminConfirmDialog: React.FC<{
   onCancel,
   onConfirm,
 }) => {
-  if (!open) return null;
+  const presence = useAnimatedPresence(open, { exitMs: 140 });
+  if (!presence.mounted) return null;
   return (
-    <div data-testid={testId} className="fixed inset-0 z-[120] flex items-center justify-center bg-[#020813]/75 p-4">
-      <div className="alteria-window relative w-full max-w-sm p-4 shadow-2xl space-y-3">
+    <div
+      data-testid={testId}
+      className={`fixed inset-0 z-[120] flex items-center justify-center bg-[#020813]/75 p-4 ${
+        presence.isExiting ? 'hud-backdrop-exit' : 'hud-backdrop-enter'
+      }`}
+    >
+      <div
+        className={`alteria-window relative w-full max-w-sm p-4 shadow-2xl space-y-3 ${
+          presence.isExiting ? 'hud-window-exit' : 'hud-window-enter'
+        }`}
+      >
         <PixelCornerRivets accent={tone === 'danger' ? 'ruby' : 'cyan'} />
         <div className="font-pixel text-xs uppercase text-[#ecf6ff]">{title}</div>
         <p className="text-xs text-[#96b7d8]">{message}</p>

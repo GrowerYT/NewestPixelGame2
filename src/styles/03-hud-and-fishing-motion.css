@@ -21,22 +21,26 @@
 @keyframes hudWindowQuickIn {
   0% {
     opacity: 0;
-    transform: translateY(6px) scale(0.97);
+    transform: translate3d(0, 26px, 0) scale(0.86);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.022);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes hudWindowQuickOut {
   0% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translateY(5px) scale(0.97);
+    transform: translate3d(0, 22px, 0) scale(0.88);
   }
 }
 
@@ -52,18 +56,22 @@
 @keyframes hudSubviewSwitch {
   0% {
     opacity: 0;
-    transform: translateY(4px) scale(0.985);
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.008);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes hudRowExpand {
   0% {
     opacity: 0;
-    transform: translateY(-3px) scaleY(0.9);
+    transform: translateY(-6px) scaleY(0.82);
   }
   100% {
     opacity: 1;
@@ -71,25 +79,339 @@
   }
 }
 
+@keyframes hudBackdropQuickOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hudSheetUpIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 96px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes hudSheetDownOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 96px, 0) scale(0.94);
+  }
+}
+
+@keyframes hudPillPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.82);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(1.045);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes hudPillPopOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.84);
+  }
+}
+
+@keyframes hudPopoverIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.84);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes hudPopoverOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.86);
+  }
+}
+
+@keyframes hudSubviewSlideInRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(48px, 0, 0) scale(0.96);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(-4px, 0, 0) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes hudSubviewSlideInLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-48px, 0, 0) scale(0.96);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(4px, 0, 0) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes worldCanvasReveal {
+  0% {
+    opacity: 0.55;
+    transform: scale(1.09);
+    filter: brightness(1.45) saturate(1.22);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.12) saturate(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1) saturate(1);
+  }
+}
+
+@keyframes alteriaModalSheenSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-125%, 0, 0) skewX(-24deg);
+  }
+  25% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+  }
+}
+
+@keyframes bootCurtainExit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+    filter: brightness(1.35);
+  }
+}
+
+.boot-curtain-exit {
+  animation: bootCurtainExit 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity, filter;
+  pointer-events: none;
+}
+
+.alteria-modal-sheen {
+  pointer-events: none;
+  animation: alteriaModalSheenSweep 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+  will-change: transform, opacity;
+}
+
 .hud-window-enter {
-  animation: hudWindowQuickIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hudWindowQuickIn 0.25s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
 }
 
 .hud-window-exit {
-  animation: hudWindowQuickOut 0.11s ease-in forwards;
+  animation: hudWindowQuickOut 0.17s var(--motion-ease-in, ease-in) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
 }
 
 .hud-backdrop-enter {
-  animation: hudBackdropQuickIn 0.13s ease-out both;
+  animation: hudBackdropQuickIn 0.22s ease-out both;
+}
+
+.hud-backdrop-exit {
+  animation: hudBackdropQuickOut 0.17s ease-in forwards;
+  pointer-events: none;
+}
+
+.hud-sheet-enter {
+  animation: hudSheetUpIn 0.27s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
+}
+
+.hud-sheet-exit {
+  animation: hudSheetDownOut 0.18s var(--motion-ease-in, ease-in) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.hud-pill-enter {
+  animation: hudPillPopIn 0.22s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
+}
+
+.hud-pill-exit {
+  animation: hudPillPopOut 0.15s var(--motion-ease-in, ease-in) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.hud-popover-enter {
+  transform-origin: top right;
+  animation: hudPopoverIn 0.2s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
+}
+
+.hud-popover-exit {
+  transform-origin: top right;
+  animation: hudPopoverOut 0.15s var(--motion-ease-in, ease-in) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
 }
 
 .hud-subview-enter {
-  animation: hudSubviewSwitch 0.13s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hudSubviewSwitch 0.22s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
+}
+
+.hud-subview-enter-right {
+  animation: hudSubviewSlideInRight 0.25s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
+}
+
+.hud-subview-enter-left {
+  animation: hudSubviewSlideInLeft 0.25s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity;
 }
 
 .hud-row-expand {
   transform-origin: top center;
-  animation: hudRowExpand 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hudRowExpand 0.18s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.world-canvas-reveal {
+  animation: worldCanvasReveal 0.48s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  will-change: transform, opacity, filter;
+}
+
+/* Sliding Tab Indicator + Smooth Grid Accordion + Stagger Items */
+.alteria-sliding-tab-indicator {
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+}
+
+.alteria-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.26s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity 0.22s ease-out;
+}
+
+.alteria-accordion--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.alteria-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@keyframes alteriaStaggerItemIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.alteria-stagger-item {
+  animation: alteriaStaggerItemIn 0.26s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
+    var(--alteria-stagger-delay, 0ms) both;
+  will-change: transform, opacity;
+}
+
+.hud-perimeter-bar {
+  transition:
+    transform 0.3s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity 0.24s ease-out;
+  will-change: transform, opacity;
+}
+
+/* Mobile bottom-sheet responsive behavior for Alteria modals */
+@media (max-width: 639px) {
+  .hud-modal-responsive-enter {
+    animation: hudSheetUpIn 0.27s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    will-change: transform, opacity;
+  }
+
+  .hud-modal-responsive-exit {
+    animation: hudSheetDownOut 0.18s var(--motion-ease-in, ease-in) forwards;
+    will-change: transform, opacity;
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .hud-modal-responsive-enter {
+    animation: hudWindowQuickIn 0.25s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    will-change: transform, opacity;
+  }
+
+  .hud-modal-responsive-exit {
+    animation: hudWindowQuickOut 0.17s var(--motion-ease-in, ease-in) forwards;
+    will-change: transform, opacity;
+    pointer-events: none;
+  }
 }
 
 /* Guaranteed Floating-In Expanding & Retracting Transitions for Temporary Indicators */
@@ -941,7 +1263,22 @@
   .alteria-login-box,
   .bytomerge-terminal-box,
   .hud-window-enter,
+  .hud-window-exit,
+  .hud-backdrop-enter,
+  .hud-backdrop-exit,
+  .hud-sheet-enter,
+  .hud-sheet-exit,
+  .hud-pill-enter,
+  .hud-pill-exit,
+  .hud-popover-enter,
+  .hud-popover-exit,
+  .hud-modal-responsive-enter,
+  .hud-modal-responsive-exit,
   .hud-subview-enter,
+  .hud-subview-enter-right,
+  .hud-subview-enter-left,
+  .alteria-stagger-item,
+  .world-canvas-reveal,
   .animate-hud-slide-down,
   .fish-catch-card-morph,
   .fish-catch-sprite-pop,
@@ -970,30 +1307,86 @@
   .pw-stagger-2,
   .pw-stagger-3,
   .pw-bait-link-enter,
-  .pw-quick-assign-enter {
+  .pw-quick-assign-enter,
+  .boot-curtain-exit,
+  .alteria-modal-sheen {
     animation: none !important;
   }
 
   .hud-indicator-grid,
   .hud-indicator-float,
   .hud-profile-morph-panel,
+  .hud-perimeter-bar,
+  .alteria-sliding-tab-indicator,
+  .alteria-accordion,
   .pw-scrim {
     transition: none !important;
   }
 }
 
-/* ============================================================================
-   MAIN MENU HUB — ASSIGNED INTERACTIVE ANIMATION SYSTEM
-   Compositor-only (transform, opacity, filter) for 60fps over PlayExploreBackdrop
-   ============================================================================ */
-@keyframes hubPageEnterRight {
-  0% {
-    opacity: 0.25;
-    transform: translate3d(14px, 0, 0) scale(0.994);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
+[data-reduced-motion="true"] .alteria-window,
+[data-reduced-motion="true"] .pixel-box,
+[data-reduced-motion="true"] .pixel-wood-box,
+[data-reduced-motion="true"] .alteria-login-box,
+[data-reduced-motion="true"] .bytomerge-terminal-box,
+[data-reduced-motion="true"] .hud-window-enter,
+[data-reduced-motion="true"] .hud-window-exit,
+[data-reduced-motion="true"] .hud-backdrop-enter,
+[data-reduced-motion="true"] .hud-backdrop-exit,
+[data-reduced-motion="true"] .hud-sheet-enter,
+[data-reduced-motion="true"] .hud-sheet-exit,
+[data-reduced-motion="true"] .hud-pill-enter,
+[data-reduced-motion="true"] .hud-pill-exit,
+[data-reduced-motion="true"] .hud-popover-enter,
+[data-reduced-motion="true"] .hud-popover-exit,
+[data-reduced-motion="true"] .hud-modal-responsive-enter,
+[data-reduced-motion="true"] .hud-modal-responsive-exit,
+[data-reduced-motion="true"] .hud-subview-enter,
+[data-reduced-motion="true"] .hud-subview-enter-right,
+[data-reduced-motion="true"] .hud-subview-enter-left,
+[data-reduced-motion="true"] .alteria-stagger-item,
+[data-reduced-motion="true"] .world-canvas-reveal,
+[data-reduced-motion="true"] .animate-hud-slide-down,
+[data-reduced-motion="true"] .fish-catch-card-morph,
+[data-reduced-motion="true"] .fish-catch-sprite-pop,
+[data-reduced-motion="true"] .fish-catch-buoyant-float,
+[data-reduced-motion="true"] .fish-catch-ripple-ring,
+[data-reduced-motion="true"] .fish-catch-ripple-ring-delay,
+[data-reduced-motion="true"] .fish-catch-shimmer-sweep,
+[data-reduced-motion="true"] .fish-catch-aura-breath,
+[data-reduced-motion="true"] .fish-catch-stagger-1,
+[data-reduced-motion="true"] .fish-catch-stagger-2,
+[data-reduced-motion="true"] .fish-catch-stagger-3,
+[data-reduced-motion="true"] .fishing-slide-lever-enter,
+[data-reduced-motion="true"] .fishing-fish-swim-bob,
+[data-reduced-motion="true"] .fishing-seaglass-caustics,
+[data-reduced-motion="true"] .fishing-reeler-morph-in,
+[data-reduced-motion="true"] .fishing-dizzy-halo,
+[data-reduced-motion="true"] .fishing-reeler-impact,
+[data-reduced-motion="true"] .fishing-health-pulse,
+[data-reduced-motion="true"] .fishing-line-strain-vibrate,
+[data-reduced-motion="true"] .fishing-reeler-overspeed,
+[data-reduced-motion="true"] .fishing-gauge-bubbles,
+[data-reduced-motion="true"] .fishing-gauge-meniscus,
+[data-reduced-motion="true"] .fishing-spool-unspooling,
+[data-reduced-motion="true"] .pw-open-sheen,
+[data-reduced-motion="true"] .pw-stagger-1,
+[data-reduced-motion="true"] .pw-stagger-2,
+[data-reduced-motion="true"] .pw-stagger-3,
+[data-reduced-motion="true"] .pw-bait-link-enter,
+[data-reduced-motion="true"] .pw-quick-assign-enter,
+[data-reduced-motion="true"] .boot-curtain-exit,
+[data-reduced-motion="true"] .alteria-modal-sheen {
+  animation: none !important;
+}
+
+[data-reduced-motion="true"] .hud-indicator-grid,
+[data-reduced-motion="true"] .hud-indicator-float,
+[data-reduced-motion="true"] .hud-profile-morph-panel,
+[data-reduced-motion="true"] .hud-perimeter-bar,
+[data-reduced-motion="true"] .alteria-sliding-tab-indicator,
+[data-reduced-motion="true"] .alteria-accordion,
+[data-reduced-motion="true"] .pw-scrim {
+  transition: none !important;
 }
 

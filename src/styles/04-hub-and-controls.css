@@ -1,7 +1,11 @@
-@keyframes hubPageEnterLeft {
+@keyframes hubPageEnterRight {
   0% {
-    opacity: 0.25;
-    transform: translate3d(-14px, 0, 0) scale(0.994);
+    opacity: 0;
+    transform: translate3d(88px, 0, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-5px, 0, 0) scale(1.008);
   }
   100% {
     opacity: 1;
@@ -9,56 +13,105 @@
   }
 }
 
-@keyframes hubSubviewSlideRight {
+@keyframes hubPageEnterLeft {
   0% {
-    opacity: 0.2;
-    transform: translate3d(10px, 0, 0);
+    opacity: 0;
+    transform: translate3d(-88px, 0, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(5px, 0, 0) scale(1.008);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes hubPageExitRight {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(84px, 0, 0) scale(0.94);
+  }
+}
+
+@keyframes hubPageExitLeft {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-84px, 0, 0) scale(0.94);
+  }
+}
+
+@keyframes hubSubviewSlideRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(46px, 0, 0) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-4px, 0, 0) scale(1.008);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes hubSubviewSlideLeft {
   0% {
-    opacity: 0.2;
-    transform: translate3d(-10px, 0, 0);
+    opacity: 0;
+    transform: translate3d(-46px, 0, 0) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(4px, 0, 0) scale(1.008);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes hubArticleReveal {
   0% {
-    opacity: 0.2;
-    transform: translate3d(0, 7px, 0);
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.96);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes hubStaggerRise {
   0% {
-    opacity: 0.25;
-    transform: translate3d(0, 6px, 0);
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.012);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes hubNavIconPop {
   0% {
-    transform: scale(0.86);
+    transform: scale(0.8);
   }
   55% {
-    transform: scale(1.14);
+    transform: scale(1.18);
   }
   100% {
     transform: scale(1);
@@ -67,11 +120,11 @@
 
 @keyframes hubStarPop {
   0% {
-    transform: scale(0.82) rotate(0deg);
+    transform: scale(0.75) rotate(0deg);
   }
   45% {
-    transform: scale(1.3) rotate(18deg);
-    filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.85));
+    transform: scale(1.36) rotate(20deg);
+    filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.9));
   }
   100% {
     transform: scale(1) rotate(0deg);
@@ -90,12 +143,12 @@
 
 @keyframes hubPedestalPulse {
   0% {
-    opacity: 0.9;
-    transform: scale(0.75);
+    opacity: 0.95;
+    transform: scale(0.7);
   }
   100% {
     opacity: 0;
-    transform: scale(1.45);
+    transform: scale(1.55);
   }
 }
 
@@ -105,32 +158,32 @@
     transform: translate3d(0, 0px, 0);
   }
   50% {
-    transform: translate3d(0, -3px, 0);
+    transform: translate3d(0, -4px, 0);
   }
 }
 
 @keyframes hubSheenSweep {
   0% {
     opacity: 0;
-    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    transform: translate3d(-125%, 0, 0) skewX(-22deg);
   }
   30% {
-    opacity: 0.65;
+    opacity: 0.72;
   }
   100% {
     opacity: 0;
-    transform: translate3d(220%, 0, 0) skewX(-20deg);
+    transform: translate3d(230%, 0, 0) skewX(-22deg);
   }
 }
 
 @keyframes hubRewardPop {
   0% {
-    transform: scale(0.92);
-    filter: brightness(1.35);
+    transform: scale(0.86);
+    filter: brightness(1.45);
   }
   50% {
-    transform: scale(1.06);
-    filter: brightness(1.2);
+    transform: scale(1.09);
+    filter: brightness(1.25);
   }
   100% {
     transform: scale(1);
@@ -141,7 +194,7 @@
 @keyframes hubInlineMorph {
   0% {
     opacity: 0;
-    transform: scale(0.95) translate3d(0, 3px, 0);
+    transform: scale(0.91) translate3d(0, 10px, 0);
   }
   100% {
     opacity: 1;
@@ -152,7 +205,11 @@
 @keyframes hubModalSpringIn {
   0% {
     opacity: 0;
-    transform: scale(0.95) translate3d(0, 10px, 0);
+    transform: scale(0.86) translate3d(0, 24px, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translate3d(0, -2px, 0);
   }
   100% {
     opacity: 1;
@@ -170,48 +227,109 @@
 }
 
 .hub-page-enter-right {
-  animation: hubPageEnterRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubPageEnterRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
 }
 
 .hub-page-enter-left {
-  animation: hubPageEnterLeft 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubPageEnterLeft 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
 }
 
+.hub-page-exit-right {
+  animation: hubPageExitRight 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.hub-page-exit-left {
+  animation: hubPageExitLeft 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
 .hub-subview-right {
-  animation: hubSubviewSlideRight 0.17s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubSubviewSlideRight 0.25s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
   will-change: transform, opacity;
 }
 
 .hub-subview-left {
-  animation: hubSubviewSlideLeft 0.17s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubSubviewSlideLeft 0.25s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
   will-change: transform, opacity;
 }
 
+@keyframes hubSubviewExitRight {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(48px, 0, 0) scale(0.95);
+  }
+}
+
+@keyframes hubSubviewExitLeft {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-48px, 0, 0) scale(0.95);
+  }
+}
+
+.hub-subview-exit-right {
+  animation: hubSubviewExitRight 0.19s var(--motion-ease-in, ease-in) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.hub-subview-exit-left {
+  animation: hubSubviewExitLeft 0.19s var(--motion-ease-in, ease-in) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.hub-overview-shell {
+  transition:
+    transform 0.28s var(--motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity 0.24s ease-out,
+    filter 0.24s ease-out;
+  will-change: transform, opacity, filter;
+}
+
+.hub-overview-shell--receded {
+  opacity: 0.16;
+  transform: scale(0.88) translate3d(0, -18px, 0);
+  filter: brightness(0.45);
+  pointer-events: none;
+}
+
 .hub-article-reveal {
-  animation: hubArticleReveal 0.19s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubArticleReveal 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
 }
 
 .hub-stagger-1 {
-  animation: hubStaggerRise 0.22s cubic-bezier(0.16, 1, 0.3, 1) 0.02s both;
+  animation: hubStaggerRise 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.03s both;
 }
 
 .hub-stagger-2 {
-  animation: hubStaggerRise 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.07s both;
+  animation: hubStaggerRise 0.32s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
 }
 
 .hub-stagger-3 {
-  animation: hubStaggerRise 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+  animation: hubStaggerRise 0.34s cubic-bezier(0.16, 1, 0.3, 1) 0.17s both;
 }
 
 .hub-nav-icon-pop {
-  animation: hubNavIconPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hubNavIconPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .hub-star-pop {
-  animation: hubStarPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hubStarPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .hub-orbit-spin {
@@ -219,29 +337,29 @@
 }
 
 .hub-pedestal-pulse {
-  animation: hubPedestalPulse 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubPedestalPulse 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .hub-avatar-float {
-  animation: hubAvatarIdleFloat 3.4s ease-in-out infinite;
+  animation: hubAvatarIdleFloat 3.2s ease-in-out infinite;
   will-change: transform;
 }
 
 .hub-reward-pop {
-  animation: hubRewardPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hubRewardPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .hub-inline-morph {
-  animation: hubInlineMorph 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubInlineMorph 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .hub-modal-spring {
-  animation: hubModalSpringIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubModalSpringIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .hub-bar-reveal {
   transform-origin: left center;
-  animation: hubBarFillReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hubBarFillReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Tactile Press & Hover Signatures */
@@ -352,8 +470,12 @@
 @media (prefers-reduced-motion: reduce) {
   .hub-page-enter-right,
   .hub-page-enter-left,
+  .hub-page-exit-right,
+  .hub-page-exit-left,
   .hub-subview-right,
   .hub-subview-left,
+  .hub-subview-exit-right,
+  .hub-subview-exit-left,
   .hub-article-reveal,
   .hub-stagger-1,
   .hub-stagger-2,
@@ -371,6 +493,7 @@
   .hub-launch-card::after,
   .alteria-screen-enter,
   .tap-ripple-ring,
+  .tap-ripple-inner,
   .tap-spark-tl,
   .tap-spark-tr,
   .tap-spark-bl,
@@ -384,6 +507,7 @@
   .hub-press-btn,
   .hub-launch-card,
   .hub-segment-pill,
+  .hub-overview-shell,
   .hub-toggle-track,
   .hub-toggle-thumb,
   .pixel-slot,
@@ -393,6 +517,54 @@
   .alteria-window-close-btn {
     transition: none !important;
   }
+}
+
+[data-reduced-motion="true"] .hub-page-enter-right,
+[data-reduced-motion="true"] .hub-page-enter-left,
+[data-reduced-motion="true"] .hub-page-exit-right,
+[data-reduced-motion="true"] .hub-page-exit-left,
+[data-reduced-motion="true"] .hub-subview-right,
+[data-reduced-motion="true"] .hub-subview-left,
+[data-reduced-motion="true"] .hub-subview-exit-right,
+[data-reduced-motion="true"] .hub-subview-exit-left,
+[data-reduced-motion="true"] .hub-article-reveal,
+[data-reduced-motion="true"] .hub-stagger-1,
+[data-reduced-motion="true"] .hub-stagger-2,
+[data-reduced-motion="true"] .hub-stagger-3,
+[data-reduced-motion="true"] .hub-nav-icon-pop,
+[data-reduced-motion="true"] .hub-star-pop,
+[data-reduced-motion="true"] .hub-orbit-spin,
+[data-reduced-motion="true"] .hub-pedestal-pulse,
+[data-reduced-motion="true"] .hub-avatar-float,
+[data-reduced-motion="true"] .hub-reward-pop,
+[data-reduced-motion="true"] .hub-inline-morph,
+[data-reduced-motion="true"] .hub-modal-spring,
+[data-reduced-motion="true"] .hub-bar-reveal,
+[data-reduced-motion="true"] .hub-sheen-once,
+[data-reduced-motion="true"] .hub-launch-card::after,
+[data-reduced-motion="true"] .alteria-screen-enter,
+[data-reduced-motion="true"] .tap-ripple-ring,
+[data-reduced-motion="true"] .tap-ripple-inner,
+[data-reduced-motion="true"] .tap-spark-tl,
+[data-reduced-motion="true"] .tap-spark-tr,
+[data-reduced-motion="true"] .tap-spark-bl,
+[data-reduced-motion="true"] .tap-spark-br,
+[data-reduced-motion="true"] .loading-shimmer-bar {
+  animation: none !important;
+}
+
+[data-reduced-motion="true"] .hub-press-btn,
+[data-reduced-motion="true"] .hub-launch-card,
+[data-reduced-motion="true"] .hub-segment-pill,
+[data-reduced-motion="true"] .hub-overview-shell,
+[data-reduced-motion="true"] .hub-toggle-track,
+[data-reduced-motion="true"] .hub-toggle-thumb,
+[data-reduced-motion="true"] .pixel-slot,
+[data-reduced-motion="true"] .pixel-btn,
+[data-reduced-motion="true"] .alteria-cta-btn,
+[data-reduced-motion="true"] .alteria-utility-btn,
+[data-reduced-motion="true"] .alteria-window-close-btn {
+  transition: none !important;
 }
 
 /* Compositor-only cosmic indeterminate shimmer bar for LoadingScreen */
@@ -421,96 +593,119 @@
 @keyframes alteriaScreenEnter {
   0% {
     opacity: 0;
-    transform: scale(0.985) translate3d(0, 8px, 0);
+    transform: scale(0.91) translate3d(0, 26px, 0);
+    filter: brightness(1.32);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.01) translate3d(0, -2px, 0);
+    filter: brightness(1.05);
   }
   100% {
     opacity: 1;
     transform: scale(1) translate3d(0, 0, 0);
+    filter: brightness(1);
   }
 }
 
 @keyframes tapRippleExpand {
   0% {
-    opacity: 0.92;
-    transform: scale(0.32);
+    opacity: 0.96;
+    transform: scale(0.28);
   }
   100% {
     opacity: 0;
-    transform: scale(1.72);
+    transform: scale(2.05);
+  }
+}
+
+@keyframes tapRippleInnerExpand {
+  0% {
+    opacity: 0.95;
+    transform: rotate(45deg) scale(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(135deg) scale(1.9);
   }
 }
 
 @keyframes tapGlintTL {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1.1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-16px, -16px, 0) scale(0.35);
+    transform: translate3d(-24px, -24px, 0) scale(0.3);
   }
 }
 
 @keyframes tapGlintTR {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1.1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(16px, -16px, 0) scale(0.35);
+    transform: translate3d(24px, -24px, 0) scale(0.3);
   }
 }
 
 @keyframes tapGlintBL {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1.1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-16px, 16px, 0) scale(0.35);
+    transform: translate3d(-24px, 24px, 0) scale(0.3);
   }
 }
 
 @keyframes tapGlintBR {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1.1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(16px, 16px, 0) scale(0.35);
+    transform: translate3d(24px, 24px, 0) scale(0.3);
   }
 }
 
 .alteria-screen-enter {
-  animation: alteriaScreenEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
+  animation: alteriaScreenEnter 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity, filter;
 }
 
 .tap-ripple-ring {
-  animation: tapRippleExpand 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tapRippleExpand 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tap-ripple-inner {
+  animation: tapRippleInnerExpand 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .tap-spark-tl {
-  animation: tapGlintTL 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tapGlintTL 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .tap-spark-tr {
-  animation: tapGlintTR 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tapGlintTR 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .tap-spark-bl {
-  animation: tapGlintBL 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tapGlintBL 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .tap-spark-br {
-  animation: tapGlintBR 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tapGlintBR 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 

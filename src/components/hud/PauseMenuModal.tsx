@@ -44,8 +44,10 @@ import { getItemIconUrl, type EquippedWearables } from '../../game/pixelArt.ts';
 import { RedGemIcon } from '../RedGemIcon.tsx';
 import { DigiBitsIcon } from '../DigiBitsIcon.tsx';
 import { PixobyteIcon } from '../PixobyteIcon.tsx';
+import { soundEngine } from '../../game/core/audio.ts';
 import { AnimatedCurrencyValue } from '../AnimatedCurrencyValue.tsx';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
+import { SlidingTabBar, staggerStyle } from '../ui/MotionPrimitives.tsx';
 import { PixelCornerRivets } from '../ui/PixelUiTextures.tsx';
 
 const RoleBadgeIcon: React.FC<{
@@ -142,10 +144,13 @@ export interface PauseMenuModalProps {
   onOpenLeaderboard?: () => void;
   onReturnToHub: () => void;
   onLeaveWorld: () => void;
+  exiting?: boolean;
 }
 
 export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
   ({
+    initialSection = 'main',
+    exiting = false,
     worldName,
     ownedWorldName = null,
     playerId = '',
@@ -209,15 +214,34 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
       | 'guide'
       | 'admin'
       | 'session'
-    >('root');
+    >('root' === 'root' && initialSection === 'guide' ? 'guide' : 'root');
+    const [menuSlideDir, setMenuSlideDir] = useState<1 | -1>(1);
     const [profileTab, setProfileTab] = useState<'wallet' | 'achievements' | 'wardrobe'>('wallet');
+    const [profileTabDir, setProfileTabDir] = useState<1 | -1 | 0>(1);
     const [friendInput, setFriendInput] = useState<string>('');
+
+    const navigateMenuSection = (
+      next:
+        | 'root'
+        | 'explorer'
+        | 'explorer_profile'
+        | 'explorer_friends'
+        | 'options'
+        | 'guide'
+        | 'admin'
+        | 'session',
+      dir: 1 | -1 = 1
+    ) => {
+      setMenuSlideDir(dir);
+      setMenuSection(next);
+      soundEngine.uiTabSlide(dir);
+    };
 
     const handleStepBack = () => {
       if (menuSection === 'explorer_profile' || menuSection === 'explorer_friends') {
-        setMenuSection('explorer');
+        navigateMenuSection('explorer', -1);
       } else {
-        setMenuSection('root');
+        navigateMenuSection('root', -1);
       }
     };
 
@@ -225,12 +249,12 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
       const onKeyDown = (e: KeyboardEvent) => {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !exiting) {
           e.preventDefault();
           if (menuSection === 'explorer_profile' || menuSection === 'explorer_friends') {
-            setMenuSection('explorer');
+            navigateMenuSection('explorer', -1);
           } else if (menuSection !== 'root') {
-            setMenuSection('root');
+            navigateMenuSection('root', -1);
           } else {
             onResume();
           }
@@ -238,12 +262,16 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
       };
       window.addEventListener('keydown', onKeyDown);
       return () => window.removeEventListener('keydown', onKeyDown);
-    }, [menuSection, onResume]);
+    }, [menuSection, onResume, exiting]);
 
     const nextXp = xpForNextLevel(level, gameConfig?.datasets?.playerMainXp);
     const wearablesInBag = inventory.filter(
       (s) => isWardrobeItem(s.itemId) && s.qty > 0
     );
+    const menuSlideClass =
+      menuSlideDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right';
+    const profileTabSlideClass =
+      profileTabDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right';
 
     return (
       <div
@@ -254,10 +282,26 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
           paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
         }}
-        className="pointer-events-auto fixed inset-0 z-30 bg-[#040814]/76 flex items-center justify-center sm:p-4"
+        className={`pointer-events-auto fixed inset-0 z-30 bg-[#040814]/76 flex items-center justify-center sm:p-4 ${
+          exiting ? 'hud-backdrop-exit' : 'hud-backdrop-enter'
+        }`}
       >
-        <div className="relative w-full max-w-sm max-h-[calc(100dvh-1.5rem)] overflow-y-auto pixel-wood-box hud-window-enter p-2.5 sm:p-3 flex flex-col gap-2 text-[#ecf6ff]">
+        <div
+          className={`relative w-full max-w-sm max-h-[calc(100dvh-1.5rem)] overflow-y-auto pixel-wood-box ${
+            exiting ? 'hud-window-exit' : 'hud-window-enter'
+          } p-2.5 sm:p-3 flex flex-col gap-2 text-[#ecf6ff]`}
+        >
           <PixelCornerRivets accent="cyan" />
+          {!exiting && (
+            <div
+              aria-hidden="true"
+              className="alteria-modal-sheen absolute inset-y-0 left-0 w-[42%] z-20"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(186, 230, 253, 0.14) 50%, transparent 100%)',
+              }}
+            />
+          )}
           {/* Unified Header with Back navigation + Gem Ticker + Mandatory Top-Right Red Cross Close Box */}
           <div className="pixel-wood-header -mx-2.5 sm:-mx-3 -mt-2.5 sm:-mt-3 px-3 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -316,7 +360,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           </div>
 
           {menuSection === 'root' && (
-            <div key="menu-root" className="hud-subview-enter grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <div key="menu-root" className={`${menuSlideClass} grid grid-cols-1 sm:grid-cols-2 gap-1.5`}>
               <button
                 type="button"
                 data-testid="menu-marketplace-button"
@@ -345,7 +389,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
               <button
                 type="button"
                 data-testid="menu-category-explorer"
-                onClick={() => setMenuSection('explorer')}
+                onClick={() => navigateMenuSection('explorer', 1)}
                 className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer hover:!border-[#38bdf8] hover:!bg-[#0d223d] transition-colors"
               >
                 <span className="flex items-center gap-2 min-w-0">
@@ -364,7 +408,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
               <button
                 type="button"
                 data-testid="menu-category-options"
-                onClick={() => setMenuSection('options')}
+                onClick={() => navigateMenuSection('options', 1)}
                 className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center gap-2 cursor-pointer hover:!border-[#2dd4bf] hover:!bg-[#0b2638] transition-colors"
               >
                 <Sliders className="w-4 h-4 text-[#2dd4bf] shrink-0" />
@@ -376,7 +420,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
               <button
                 type="button"
                 data-testid="menu-category-guide"
-                onClick={() => setMenuSection('guide')}
+                onClick={() => navigateMenuSection('guide', 1)}
                 className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center gap-2 cursor-pointer hover:!border-[#38bdf8] hover:!bg-[#0d223d] transition-colors"
               >
                 <BookOpen className="w-4 h-4 text-[#38bdf8] shrink-0" />
@@ -390,7 +434,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                 <button
                   type="button"
                   data-testid="menu-category-admin"
-                  onClick={() => setMenuSection('admin')}
+                  onClick={() => navigateMenuSection('admin', 1)}
                   className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer !border-[#f5b942]/60 hover:!border-[#fde047] hover:!bg-[#2a1a08]/85 transition-colors"
                 >
                   <span className="flex items-center gap-2 min-w-0">
@@ -410,7 +454,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
               <button
                 type="button"
                 data-testid="menu-category-session"
-                onClick={() => setMenuSection('session')}
+                onClick={() => navigateMenuSection('session', 1)}
                 className={`pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center gap-2 cursor-pointer hover:!border-[#f87171]/70 hover:!bg-[#26111c]/80 transition-colors ${
                   role !== 'admin' ? 'sm:col-span-2' : ''
                 }`}
@@ -424,7 +468,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'guide' && (
-            <div data-testid="pause-guide-panel" className="flex flex-col gap-3 text-[11px] text-[#cfe3fb]">
+            <div key="menu-guide" data-testid="pause-guide-panel" className={`${menuSlideClass} flex flex-col gap-3 text-[11px] text-[#cfe3fb]`}>
               <div className="pixel-slot p-3 flex flex-col gap-2">
                 <div className="font-pixel text-[11px] uppercase tracking-wider text-[#7dd3fc]">
                   Desktop Controls &amp; Hotkeys
@@ -482,11 +526,11 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'explorer' && (
-            <div key="menu-explorer" className="hud-subview-enter flex flex-col gap-1.5">
+            <div key="menu-explorer" className={`${menuSlideClass} flex flex-col gap-1.5`}>
               <button
                 type="button"
                 data-testid="menu-profile-button"
-                onClick={() => setMenuSection('explorer_profile')}
+                onClick={() => navigateMenuSection('explorer_profile', 1)}
                 className="pixel-slot min-h-[44px] px-3 py-2 flex items-center gap-2.5 cursor-pointer hover:!border-[#38bdf8] text-left"
               >
                 <Wallet className="w-4 h-4 text-[#38bdf8] shrink-0" />
@@ -496,7 +540,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
               <button
                 type="button"
                 data-testid="menu-friends-button"
-                onClick={() => setMenuSection('explorer_friends')}
+                onClick={() => navigateMenuSection('explorer_friends', 1)}
                 className="pixel-slot min-h-[44px] px-3 py-2 flex items-center justify-between gap-2.5 cursor-pointer hover:!border-[#38bdf8] text-left"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
@@ -527,7 +571,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
               <div
                 key="menu-explorer-profile"
                 data-testid="menu-explorer-profile-view"
-                className="hud-subview-enter flex flex-col gap-2.5"
+                className={`${menuSlideClass} flex flex-col gap-2.5`}
               >
                 <div className="flex flex-col gap-1">
                   <div
@@ -565,48 +609,40 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                   </p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1">
-                  <button
-                    type="button"
-                    data-testid="profile-tab-wallet"
-                    onClick={() => setProfileTab('wallet')}
-                    className={`min-h-[38px] py-1.5 rounded-[8px] border text-[11px] font-bold cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
-                      profileTab === 'wallet'
-                        ? 'alteria-slot-active-cyan text-[#ecf6ff]'
-                        : 'alteria-subcard-textured text-[#96b7d8] hover:text-[#ecf6ff]'
-                    }`}
-                  >
-                    <Wallet className="w-3 h-3" />
-                    <span>My Wallet</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="profile-tab-achievements"
-                    onClick={() => setProfileTab('achievements')}
-                    className={`min-h-[38px] py-1.5 rounded-[8px] border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
-                      profileTab === 'achievements'
-                        ? 'alteria-slot-active-cyan text-[#ecf6ff]'
-                        : 'alteria-subcard-textured text-[#96b7d8] hover:text-[#ecf6ff]'
-                    }`}
-                  >
-                    Achievements
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="profile-tab-wardrobe"
-                    onClick={() => setProfileTab('wardrobe')}
-                    className={`min-h-[38px] py-1.5 rounded-[8px] border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
-                      profileTab === 'wardrobe'
-                        ? 'alteria-slot-active-cyan text-[#ecf6ff]'
-                        : 'alteria-subcard-textured text-[#96b7d8] hover:text-[#ecf6ff]'
-                    }`}
-                  >
-                    Gear ({wearablesInBag.length})
-                  </button>
-                </div>
+                <SlidingTabBar<'wallet' | 'achievements' | 'wardrobe'>
+                  ariaLabel="Profile Sections"
+                  activeId={profileTab}
+                  onSelect={(nextId, dir) => {
+                    setProfileTabDir(dir);
+                    setProfileTab(nextId);
+                  }}
+                  className="grid grid-cols-3 gap-1 p-0.5 rounded-[9px] bg-[#061224]/85 border border-[#24456b]"
+                  tabClassName="min-h-[36px] py-1 px-1.5 rounded-[7px] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                  activeTabClassName="text-[#ecf6ff]"
+                  inactiveTabClassName="text-[#96b7d8] hover:text-[#ecf6ff]"
+                  indicatorClassName="top-0.5 bottom-0.5 rounded-[7px] bg-[#0c3559] border border-[#38bdf8]/80 shadow-[0_0_10px_rgba(56,189,248,0.22)]"
+                  tabs={[
+                    {
+                      id: 'wallet',
+                      label: 'My Wallet',
+                      icon: <Wallet className="w-3 h-3 shrink-0" />,
+                      testId: 'profile-tab-wallet',
+                    },
+                    {
+                      id: 'achievements',
+                      label: 'Achievements',
+                      testId: 'profile-tab-achievements',
+                    },
+                    {
+                      id: 'wardrobe',
+                      label: `Gear (${wearablesInBag.length})`,
+                      testId: 'profile-tab-wardrobe',
+                    },
+                  ]}
+                />
 
                 {profileTab === 'wallet' && (
-                  <div data-testid="profile-wallet-panel" className="flex flex-col gap-2">
+                  <div key="pause-tab-wallet" data-testid="profile-wallet-panel" className={`${profileTabSlideClass} flex flex-col gap-2`}>
                     <div className="flex flex-col gap-1.5">
                       <div className="grid grid-cols-2 gap-1.5">
                         <div className="pixel-slot p-2 flex flex-col gap-0.5">
@@ -673,15 +709,16 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                 )}
 
                 {profileTab === 'achievements' && (
-                  <div className="flex flex-col gap-1 max-h-60 overflow-y-auto pr-1">
-                    {ACHIEVEMENTS.map((ach) => {
+                  <div key="pause-tab-ach" className={`${profileTabSlideClass} flex flex-col gap-1 max-h-60 overflow-y-auto pr-1`}>
+                    {ACHIEVEMENTS.map((ach, idx) => {
                       const progress = Math.min(ach.target, stats[ach.statKey] ?? 0);
                       const claimed = claimedAchievements.includes(ach.id);
                       const ready = progress >= ach.target && !claimed;
                       return (
                         <div
                           key={ach.id}
-                          className="pixel-slot flex items-center justify-between gap-2 px-2 py-1.5"
+                          style={staggerStyle(idx, 18, 160)}
+                          className="alteria-stagger-item pixel-slot flex items-center justify-between gap-2 px-2 py-1.5"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="text-[11px] font-bold text-[#ecf6ff] truncate">{ach.name}</div>
@@ -717,7 +754,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                 )}
 
                 {profileTab === 'wardrobe' && (
-                  <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+                  <div key="pause-tab-wardrobe" className={`${profileTabSlideClass} flex flex-col gap-2 max-h-60 overflow-y-auto pr-1`}>
                     {wearablesInBag.length === 0 ? (
                       <p className="text-xs text-[#96b7d8]">No wearables or handheld tools owned yet.</p>
                     ) : (
@@ -731,7 +768,8 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                         return (
                           <div
                             key={slot.rodInstanceId ?? `${slot.itemId}-${idx}`}
-                            className="pixel-slot flex items-center justify-between p-2"
+                            style={staggerStyle(idx, 18, 160)}
+                            className="alteria-stagger-item pixel-slot flex items-center justify-between p-2"
                           >
                             <div className="flex items-center gap-2">
                               <img
@@ -770,7 +808,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
             <div
               key="menu-explorer-friends"
               data-testid="menu-explorer-friends-view"
-              className="hud-subview-enter flex flex-col gap-2.5"
+              className={`${menuSlideClass} flex flex-col gap-2.5`}
             >
               <form
                 onSubmit={(e) => {
@@ -878,7 +916,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'options' && (
-            <div key="menu-options" className="hud-subview-enter grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div key="menu-options" className={`${menuSlideClass} grid grid-cols-1 sm:grid-cols-2 gap-2`}>
               <button
                 type="button"
                 data-testid="menu-panel-view-button"
@@ -1004,7 +1042,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'admin' && role === 'admin' && (
-            <div key="menu-admin" className="hud-subview-enter flex flex-col gap-1.5">
+            <div key="menu-admin" className={`${menuSlideClass} flex flex-col gap-1.5`}>
               <button
                 type="button"
                 data-testid="menu-admin-panel-button"
@@ -1042,7 +1080,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'session' && (
-            <div key="menu-session" className="hud-subview-enter flex flex-col gap-1.5">
+            <div key="menu-session" className={`${menuSlideClass} flex flex-col gap-1.5`}>
               <button
                 type="button"
                 data-testid="menu-my-world-button"

@@ -13,6 +13,7 @@ import {
   worldXpForNextLevel,
 } from '../../game/rules.ts';
 import type { WorldState } from '../../game/worldGen.ts';
+import { ModalExitContext } from '../AlteriaWindow.tsx';
 import { DigiBitsIcon } from '../DigiBitsIcon.tsx';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
 import { AnnouncementsBoardModal } from './AnnouncementsBoardModal.tsx';
@@ -61,6 +62,8 @@ export interface TileInspectModalProps {
   onStartWorldCoreVaultboxPlacement?: () => void;
   onInspectTileCoords?: (tx: number, ty: number) => void;
   onStartMatteragenRelocatePick?: (tx: number, ty: number) => void;
+  onEnterGatewayDestination?: (destinationId: string) => void;
+  exiting?: boolean;
 }
 
 export const TileInspectModal: React.FC<TileInspectModalProps> = ({
@@ -86,6 +89,8 @@ export const TileInspectModal: React.FC<TileInspectModalProps> = ({
   onStartWorldCoreVaultboxPlacement,
   onInspectTileCoords,
   onStartMatteragenRelocatePick,
+  onEnterGatewayDestination,
+  exiting = false,
 }) => {
   const { dispatchTileAction } = useGameActions();
 
@@ -113,59 +118,79 @@ export const TileInspectModal: React.FC<TileInspectModalProps> = ({
 
   if (inspectInfo.fgId === ITEM_IDS.BIO_INFUSER && currentWorld) {
     return (
-      <BioInfuserModal
-        world={currentWorld}
-        tx={inspectInfo.tx}
-        ty={inspectInfo.ty}
-        inventory={inventory}
-        onClose={onDismissInspect}
-      />
+      <ModalExitContext.Provider value={exiting}>
+        <BioInfuserModal
+          world={currentWorld}
+          tx={inspectInfo.tx}
+          ty={inspectInfo.ty}
+          inventory={inventory}
+          onClose={onDismissInspect}
+        />
+      </ModalExitContext.Provider>
     );
   }
 
   if (inspectInfo.fgId === ITEM_IDS.FISHING_STATION && currentWorld) {
     return (
-      <FishingStationModal
-        tx={inspectInfo.tx}
-        ty={inspectInfo.ty}
-        inventory={inventory}
-        alterbits={alterbits ?? 0}
-        onClose={onDismissInspect}
-      />
+      <ModalExitContext.Provider value={exiting}>
+        <FishingStationModal
+          tx={inspectInfo.tx}
+          ty={inspectInfo.ty}
+          inventory={inventory}
+          alterbits={alterbits ?? 0}
+          onClose={onDismissInspect}
+        />
+      </ModalExitContext.Provider>
     );
   }
 
   if (inspectInfo.fgId === ITEM_IDS.AQUARIUM_TANK && currentWorld) {
     const tank = currentWorld.aquariumTanks?.[`${inspectInfo.tx},${inspectInfo.ty}`] ?? null;
     return (
-      <AquariumTankModal
-        tx={inspectInfo.tx}
-        ty={inspectInfo.ty}
-        tank={tank}
-        inventory={inventory}
-        onClose={onDismissInspect}
-      />
+      <ModalExitContext.Provider value={exiting}>
+        <AquariumTankModal
+          tx={inspectInfo.tx}
+          ty={inspectInfo.ty}
+          tank={tank}
+          inventory={inventory}
+          onClose={onDismissInspect}
+        />
+      </ModalExitContext.Provider>
     );
   }
 
   if (inspectInfo.fgId === ITEM_IDS.NOTICE_BOARD) {
-    return <AnnouncementsBoardModal onClose={onDismissInspect} />;
+    return (
+      <ModalExitContext.Provider value={exiting}>
+        <AnnouncementsBoardModal onClose={onDismissInspect} />
+      </ModalExitContext.Provider>
+    );
   }
 
   if (inspectInfo.fgId === ITEM_IDS.GATEWAY_PANEL) {
     return (
-      <GatewayPanelModal
-        tx={inspectInfo.tx}
-        ty={inspectInfo.ty}
-        inventory={inventory}
-        activeGateway={currentWorld?.activeGateway ?? null}
-        nowMs={nowMs}
-        onActivateKey={(keyItemId) => {
-          dispatchTileAction('gateway_activate', inspectInfo.tx, inspectInfo.ty, { keyItemId });
-          onDismissInspect();
-        }}
-        onClose={onDismissInspect}
-      />
+      <ModalExitContext.Provider value={exiting}>
+        <GatewayPanelModal
+          tx={inspectInfo.tx}
+          ty={inspectInfo.ty}
+          inventory={inventory}
+          activeGateway={currentWorld?.activeGateway ?? null}
+          nowMs={nowMs}
+          onActivateKey={(keyItemId) => {
+            dispatchTileAction('gateway_activate', inspectInfo.tx, inspectInfo.ty, { keyItemId });
+            onDismissInspect();
+          }}
+          onEnterDungeon={
+            onEnterGatewayDestination
+              ? (destinationId) => {
+                  onDismissInspect();
+                  onEnterGatewayDestination(destinationId);
+                }
+              : undefined
+          }
+          onClose={onDismissInspect}
+        />
+      </ModalExitContext.Provider>
     );
   }
 
@@ -189,26 +214,28 @@ export const TileInspectModal: React.FC<TileInspectModalProps> = ({
       publicAccess: false,
     };
     return (
-      <HomeworldOverviewModal
-        world={currentWorld}
-        worldLock={lockRecord}
-        coreTx={inspectInfo.tx}
-        coreTy={inspectInfo.ty}
-        playerId={playerId}
-        role={role}
-        adminWorldEdit={adminWorldEdit}
-        worldXp={worldXp}
-        worldLevel={worldLevel}
-        worldCoreTokens={worldCoreTokens}
-        worldHasVaultboxExpansion={worldHasVaultboxExpansion}
-        playerCount={playerCount}
-        alterbits={alterbits}
-        pixobytes={pixobytes}
-        gameConfig={gameConfig}
-        onStartWorldCoreVaultboxPlacement={onStartWorldCoreVaultboxPlacement}
-        onInspectTileCoords={(tx, ty) => onInspectTileCoords?.(tx, ty)}
-        onClose={onDismissInspect}
-      />
+      <ModalExitContext.Provider value={exiting}>
+        <HomeworldOverviewModal
+          world={currentWorld}
+          worldLock={lockRecord}
+          coreTx={inspectInfo.tx}
+          coreTy={inspectInfo.ty}
+          playerId={playerId}
+          role={role}
+          adminWorldEdit={adminWorldEdit}
+          worldXp={worldXp}
+          worldLevel={worldLevel}
+          worldCoreTokens={worldCoreTokens}
+          worldHasVaultboxExpansion={worldHasVaultboxExpansion}
+          playerCount={playerCount}
+          alterbits={alterbits}
+          pixobytes={pixobytes}
+          gameConfig={gameConfig}
+          onStartWorldCoreVaultboxPlacement={onStartWorldCoreVaultboxPlacement}
+          onInspectTileCoords={(tx, ty) => onInspectTileCoords?.(tx, ty)}
+          onClose={onDismissInspect}
+        />
+      </ModalExitContext.Provider>
     );
   }
 
@@ -218,18 +245,20 @@ export const TileInspectModal: React.FC<TileInspectModalProps> = ({
       currentWorld?.matteragenEngines?.[`${inspectInfo.tx},${inspectInfo.ty}`] ??
       inspectInfo.matteragenEngine;
     return (
-      <ProviderManagementModal
-        engine={liveEng}
-        world={currentWorld}
-        tx={inspectInfo.tx}
-        ty={inspectInfo.ty}
-        nowMs={nowMs}
-        canManage={canManageGen}
-        alterbits={alterbits}
-        worldCoreTokens={worldCoreTokens}
-        onStartRelocatePick={(sx, sy) => onStartMatteragenRelocatePick?.(sx, sy)}
-        onClose={onDismissInspect}
-      />
+      <ModalExitContext.Provider value={exiting}>
+        <ProviderManagementModal
+          engine={liveEng}
+          world={currentWorld}
+          tx={inspectInfo.tx}
+          ty={inspectInfo.ty}
+          nowMs={nowMs}
+          canManage={canManageGen}
+          alterbits={alterbits}
+          worldCoreTokens={worldCoreTokens}
+          onStartRelocatePick={(sx, sy) => onStartMatteragenRelocatePick?.(sx, sy)}
+          onClose={onDismissInspect}
+        />
+      </ModalExitContext.Provider>
     );
   }
 
@@ -239,7 +268,9 @@ export const TileInspectModal: React.FC<TileInspectModalProps> = ({
     <div
       key={`${inspectInfo.tx},${inspectInfo.ty},${inspectInfo.fgId}`}
       data-testid="tile-inspect-window"
-      className={`pointer-events-auto pixel-box hud-window-enter p-2.5 ${
+      className={`pointer-events-auto pixel-box ${
+        exiting ? 'hud-window-exit' : 'hud-window-enter'
+      } p-2.5 ${
         isMannequinPanel ? 'w-[420px] max-w-[95vw]' : 'w-80 max-w-[92vw]'
       } max-h-[calc(100dvh-12rem)] overflow-y-auto text-xs text-[#ecf6ff] flex flex-col gap-2`}
     >

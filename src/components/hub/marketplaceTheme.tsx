@@ -671,7 +671,7 @@ export const StoreProductCard: React.FC<StoreProductCardProps> = ({
         ...cardSurfaceStyle,
         borderColor: categoryPalette.accent,
       }}
-      className={`relative col-span-2 sm:col-span-2 lg:col-span-2 rounded-[12px] border-2 p-3.5 sm:p-4 flex flex-col gap-3 overflow-hidden ${theme.cardExpandedBg}`}
+      className={`hub-inline-morph relative col-span-2 sm:col-span-2 lg:col-span-2 rounded-[12px] border-2 p-3.5 sm:p-4 flex flex-col gap-3 overflow-hidden ${theme.cardExpandedBg}`}
     >
       <PixelCornerRivetsSvg palette={categoryPalette} inset="1" />
 

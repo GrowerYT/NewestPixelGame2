@@ -7,6 +7,7 @@ import {
 } from '../rules.ts';
 import type { WorldState } from '../worldGen.ts';
 import { getProviderStatus } from '../homeworld.ts';
+import { getActiveGatewayState } from './gatewayCatalog.ts';
 
 export interface SmartContextAction {
   tx: number;
@@ -392,11 +393,12 @@ export function detectRegistrySmartContext(
 
   const portal = getEntrancePortalAt(ctx.world, ctx.tx, ctx.ty);
   if (portal && ctx.world.name !== 'NEXUS') {
+    const activeGw = getActiveGatewayState(ctx.world, nowMs);
     return {
       tx: portal.anchorX,
       ty: portal.topY + 1,
-      label: 'Entrance Portal',
-      verb: 'Leave World',
+      label: activeGw ? activeGw.destinationName : 'Entrance Portal',
+      verb: activeGw ? 'Enter' : 'Leave World',
       tone: 'cyan',
       actionKind: 'portal',
     };

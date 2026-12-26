@@ -1786,6 +1786,60 @@ class SoundEngine {
     });
   }
 
+  public uiTabSlide(direction: 1 | -1 | 0 = 1) {
+    const ctx = this.ensureRunningAuthAudioContext(true);
+    if (!ctx) return;
+    const base = direction >= 0 ? 520 : 620;
+    const end = direction >= 0 ? 690 : 480;
+    try {
+      this.playResonantVoice({
+        type: 'triangle',
+        freq: base,
+        endFreq: end,
+        attack: 0.003,
+        duration: 0.042,
+        volume: 0.022,
+        cutoff: 2200,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  public uiModalOpen() {
+    const ctx = this.ensureRunningAuthAudioContext(true);
+    if (!ctx) return;
+    try {
+      this.playResonantVoice({
+        type: 'sine',
+        freq: 420,
+        endFreq: 640,
+        attack: 0.004,
+        duration: 0.065,
+        volume: 0.024,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  public uiModalClose() {
+    const ctx = this.ensureRunningAuthAudioContext(true);
+    if (!ctx) return;
+    try {
+      this.playResonantVoice({
+        type: 'sine',
+        freq: 520,
+        endFreq: 340,
+        attack: 0.003,
+        duration: 0.055,
+        volume: 0.02,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
   // ============================================================================
   // 3B. AUTHENTICATION-TO-MAIN-MENU CINEMATIC TRANSITION AUDIO
   // Routed exclusively through SoundEngine's shared AudioContext & masterGain.

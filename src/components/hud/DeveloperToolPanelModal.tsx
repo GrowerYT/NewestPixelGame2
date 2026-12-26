@@ -27,7 +27,9 @@ import { isMatteragenItemId } from '../../game/homeworld.ts';
 import { isWardrobeItem } from '../../game/rules.ts';
 import type { WorldState } from '../../game/worldGen.ts';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
+import { SlidingTabBar, staggerStyle } from '../ui/MotionPrimitives.tsx';
 import { PixelCornerRivets } from '../ui/PixelUiTextures.tsx';
+import { useAnimatedPresence } from '../ui/useAnimatedPresence.ts';
 
 export type AdminActionPayload = Omit<Extract<ClientMessage, { type: 'admin_action' }>, 'type'>;
 
@@ -103,8 +105,10 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
   onRespawn,
 }) => {
   const [activeTab, setActiveTab] = useState<DevTabId>('power');
+  const [tabDir, setTabDir] = useState<1 | -1 | 0>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [spawnerFilter, setSpawnerFilter] = useState<SpawnerFilterId>('all');
+  const presence = useAnimatedPresence(open, { exitMs: 140 });
 
   const catalogItems = useMemo(() => {
     return Object.values(CATALOG)
@@ -130,17 +134,26 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
     });
   }, [catalogItems, searchQuery, spawnerFilter]);
 
-  if (!open) return null;
+  if (!presence.mounted) return null;
+
+  const devTabSlideClass =
+    tabDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right';
 
   return (
     <div
       data-testid="developer-tool-panel-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#020713]/78 pointer-events-auto"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#020713]/78 pointer-events-auto ${
+        presence.isExiting ? 'hud-backdrop-exit' : 'hud-backdrop-enter'
+      }`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !presence.isExiting) onClose();
       }}
     >
-      <div className="alteria-window alteria-trim-admin relative w-full max-w-[780px] max-h-[88dvh] flex flex-col overflow-hidden text-[#ecf6ff]">
+      <div
+        className={`alteria-window alteria-trim-admin relative w-full max-w-[780px] max-h-[88dvh] flex flex-col overflow-hidden text-[#ecf6ff] ${
+          presence.isExiting ? 'hud-window-exit' : 'hud-window-enter'
+        }`}
+      >
         <PixelCornerRivets accent="gold" />
         {/* Header */}
         <div className="alteria-window-header alteria-header-weave--gold shrink-0 px-4 py-3 flex items-center justify-between gap-3">
@@ -166,39 +179,47 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
           />
         </div>
 
-        {/* Tab Bar */}
-        <div className="shrink-0 px-4 py-2 border-b border-[#f5b942]/25 bg-[#070f20] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(
-            [
-              { id: 'power', label: 'Admin Power Tools', icon: Zap },
-              { id: 'spawner', label: 'Item Spawner', icon: Box },
-              { id: 'motion', label: 'FPS & Hz Telemetry', icon: Activity },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-testid={`dev-tab-${id}`}
-                onClick={() => setActiveTab(id)}
-                className={`min-h-[40px] px-3 py-1.5 rounded-[8px] border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
-                  active
-                    ? 'alteria-slot-active-gold text-[#fef08a]'
-                    : 'alteria-subcard-textured text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#f5b942]/65'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
+        {/* Sliding Tab Bar */}
+        <div className="shrink-0 px-4 py-2 border-b border-[#f5b942]/25 bg-[#070f20] overflow-x-auto no-scrollbar">
+          <SlidingTabBar<DevTabId>
+            ariaLabel="Developer Tool Sections"
+            activeId={activeTab}
+            onSelect={(nextId, dir) => {
+              setTabDir(dir);
+              setActiveTab(nextId);
+            }}
+            className="gap-1.5 min-w-max"
+            tabClassName="min-h-[38px] px-3 py-1.5 rounded-[8px] text-xs font-bold whitespace-nowrap cursor-pointer"
+            activeTabClassName="text-[#fef08a]"
+            inactiveTabClassName="text-[#96b7d8] hover:text-[#ecf6ff]"
+            indicatorClassName="top-0 bottom-0 rounded-[8px] bg-[#362207]/90 border border-[#f5b942]/75 shadow-[0_0_12px_rgba(245,185,66,0.22)]"
+            tabs={[
+              {
+                id: 'power',
+                label: 'Admin Power Tools',
+                icon: <Zap className="w-3.5 h-3.5 shrink-0" />,
+                testId: 'dev-tab-power',
+              },
+              {
+                id: 'spawner',
+                label: 'Item Spawner',
+                icon: <Box className="w-3.5 h-3.5 shrink-0" />,
+                testId: 'dev-tab-spawner',
+              },
+              {
+                id: 'motion',
+                label: 'FPS & Hz Telemetry',
+                icon: <Activity className="w-3.5 h-3.5 shrink-0" />,
+                testId: 'dev-tab-motion',
+              },
+            ]}
+          />
         </div>
 
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3.5">
           {activeTab === 'power' && (
-            <>
+            <div key="dev-body-power" className={`${devTabSlideClass} flex flex-col gap-3.5`}>
               {/* Live Account Snapshot */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono-num">
                 <div className="alteria-subcard-textured px-3 py-2">
@@ -456,11 +477,11 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
                   </button>
                 </div>
               </section>
-            </>
+            </div>
           )}
 
           {activeTab === 'spawner' && (
-            <div className="flex flex-col gap-2.5">
+            <div key="dev-body-spawner" className={`${devTabSlideClass} flex flex-col gap-2.5`}>
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 text-[#7ea6cc] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -500,13 +521,14 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
               </div>
 
               <div className="flex flex-col gap-1.5">
-                {filteredItems.slice(0, 80).map((def) => {
+                {filteredItems.slice(0, 80).map((def, idx) => {
                   const equippable = isWardrobeItem(def.id);
                   return (
                     <div
                       key={def.id}
                       data-testid={`dev-spawn-row-${def.id}`}
-                      className="alteria-subcard-textured px-2.5 py-2 flex items-center justify-between gap-2"
+                      style={staggerStyle(idx, 12, 160)}
+                      className="alteria-stagger-item alteria-subcard-textured px-2.5 py-2 flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="pixel-slot w-9 h-9 flex items-center justify-center shrink-0">
@@ -586,7 +608,7 @@ export const DeveloperToolPanelModal: React.FC<DeveloperToolPanelModalProps> = (
           )}
 
           {activeTab === 'motion' && (
-            <div className="flex flex-col gap-3">
+            <div key="dev-body-motion" className={`${devTabSlideClass} flex flex-col gap-3`}>
               <div className="grid grid-cols-3 gap-2 font-mono-num">
                 <div className="alteria-subcard-textured px-3 py-2.5">
                   <div className="text-[10px] uppercase text-[#96b7d8] font-sans font-semibold">Live FPS</div>

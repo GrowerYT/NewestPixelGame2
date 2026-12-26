@@ -98,15 +98,21 @@ function getOrBuildPixelSprite(
 }
 
 /**
- * 50% Higher Bit-Resolution Scale:
- * - Compact UI previews (minDim <= 180): PX = 1
- * - Standard & large world viewports: PX = 2 (matches 30x30 tile -> 60x60 world pixel scale)
+ * Crisp Native-Grid Pixel Resolution Scale:
+ * - Standard & HD viewports (< 1200 minDim): PX = 1 (clean 1px stepped pixel curves, zero 2x2 staircases)
+ * - Ultra-high-DPI viewports (>= 1200 minDim): PX = 2 to keep offscreen backdrop caches compact
+ * - Paired with `resolveArtScale` (2× on desktop viewports, 1× on compact previews) so silhouette proportions stay bold & cohesive.
  */
 function resolveTexelScale(w: number, h: number, overridePx?: number): number {
   if (overridePx && overridePx >= 1) return Math.max(1, Math.round(overridePx > 2 ? 2 : overridePx));
   const minDim = Math.min(w, h);
-  if (minDim <= 180) return 1;
-  return 2;
+  if (minDim >= 1200) return 2;
+  return 1;
+}
+
+function resolveArtScale(w: number, h: number, px: number): number {
+  const minDim = Math.min(w, h);
+  return px === 1 && minDim > 180 ? 2 : 1;
 }
 
 function wrapModFloat(val: number, span: number): number {
@@ -170,7 +176,7 @@ function drawDitheredSkyBands(
   pw: number,
   ph: number,
   palette: ReadonlyArray<string>,
-  ditherRows = 10,
+  ditherRows = 14,
   maxY = ph
 ) {
   const bands = palette.length;
@@ -267,7 +273,7 @@ function drawPixelRing(
   const cosT = Math.cos(tiltRad);
   const sinT = Math.sin(tiltRad);
   const maxR = Math.max(rx, ry) + thickness;
-  const steps = Math.max(48, Math.ceil(maxR * 7.5));
+  const steps = Math.max(64, Math.ceil(maxR * 9));
   const halfThick = Math.max(0, Math.floor((thickness - 1) / 2));
   const brushSz = Math.max(1, Math.round(thickness));
 
@@ -334,7 +340,8 @@ function drawPixelLine(
 }
 
 /**
- * High-detail stepped pixel mountain peak with ridge spine, dithered slope shading, and snow/highlight cap.
+ * High-detail organic faceted pixel mountain peak with stepped crag shoulders,
+ * jagged ridge spine, checkerboard midtone crease blending, and contoured snow cap.
  */
 function drawPixelMountainPeak(
   pCtx: CanvasRenderingContext2D,
@@ -347,7 +354,8 @@ function drawPixelMountainPeak(
   midColor: string,
   shadowColor: string,
   ridgeHighlightColor?: string,
-  snowCapRows = 0
+  snowCapRows = 0,
+  seed?: number
 ) {
   const pX = Math.round(peakX);
   const pY = Math.round(peakY);
@@ -355,76 +363,226 @@ function drawPixelMountainPeak(
   const h = bY - pY;
   if (h <= 0) return;
 
+  const isMacro = h >= 18;
+  const s = seed ?? (pX * 0.17 + pY * 0.31);
+
   for (let row = 0; row < h; row++) {
     const y = pY + row;
     const frac = row / Math.max(1, h);
-    const xLeft = pX - Math.round(frac * leftSpan);
-    const xRight = pX + Math.round(frac * rightSpan);
-    const ridgeX = pX + Math.round(Math.sin(row * 0.25) * 2);
+    const taper = isMacro ? Math.min(1, frac * 3.2) : 0;
+    const leftCrag = isMacro
+      ? (Math.sin(frac * 8.4 + s) * 2.6 + Math.cos(frac * 19.2 + s * 1.4) * 1.2) * taper
+      : 0;
+    const rightCrag = isMacro
+      ? (Math.sin(frac * 7.8 + s * 2.1 + 1.3) * 2.6 + Math.sin(frac * 17.5 + s) * 1.2) * taper
+      : 0;
 
-    if (row < snowCapRows) {
+    const xLeft = pX - Math.max(0, Math.round(frac * leftSpan + leftCrag));
+    const xRight = pX + Math.max(0, Math.round(frac * rightSpan + rightCrag));
+    const ridgeOffset = isMacro
+      ? Math.round((Math.sin(frac * 6.5 + s * 0.8) * 3.2 + Math.cos(frac * 14.3 + s) * 1.4) * Math.min(1, frac * 2.4))
+      : Math.round(Math.sin(row * 0.25) * 1.5);
+    const ridgeX = Math.max(xLeft, Math.min(xRight, pX + ridgeOffset));
+
+    // Irregular jagged snowline when snowCapRows > 0
+    const localSnowCut =
+      snowCapRows > 0
+        ? snowCapRows + (isMacro ? Math.round(Math.sin(frac * 18 + s) * Math.max(2, snowCapRows * 0.18)) : 0)
+        : 0;
+
+    if (row < localSnowCut) {
+      const snowLeftW = Math.max(1, ridgeX - xLeft + 1);
       pCtx.fillStyle = ridgeHighlightColor ?? '#f8fafc';
-      pCtx.fillRect(xLeft, y, Math.max(1, ridgeX - xLeft + 1), 1);
+      pCtx.fillRect(xLeft, y, snowLeftW, 1);
+      // Shadow-side cool snow tongue near spine
+      const shadowSnowW = Math.max(0, Math.round((xRight - ridgeX) * 0.28));
       pCtx.fillStyle = litColor;
       pCtx.fillRect(ridgeX + 1, y, Math.max(0, xRight - ridgeX), 1);
+      if (shadowSnowW > 0 && row < snowCapRows * 0.72) {
+        pCtx.fillStyle = midColor;
+        pCtx.fillRect(ridgeX + 1, y, shadowSnowW, 1);
+      }
     } else {
       const leftW = Math.max(1, ridgeX - xLeft + 1);
       pCtx.fillStyle = litColor;
       pCtx.fillRect(xLeft, y, leftW, 1);
-      // Midtone transition band near central spine
-      const midW = Math.max(1, Math.floor(leftW * 0.35));
+
+      // Midtone transition band near central spine with crisp 1px dither edge
+      const midW = Math.max(1, Math.floor(leftW * 0.36));
       pCtx.fillStyle = midColor;
       pCtx.fillRect(ridgeX - midW + 1, y, midW, 1);
-      // Shadowed eastern slope
+      if (isMacro && midW > 3) {
+        pCtx.fillStyle = midColor;
+        const ditherX = ridgeX - midW;
+        if (((ditherX + y) & 1) === 0) pCtx.fillRect(ditherX, y, 1, 1);
+        if (((ditherX - 1 + y) & 3) === 0) pCtx.fillRect(ditherX - 1, y, 1, 1);
+      }
+
+      // Shadowed eastern slope with subtle midtone crevice highlight on steep flanks
+      const rightW = Math.max(0, xRight - ridgeX);
       pCtx.fillStyle = shadowColor;
-      pCtx.fillRect(ridgeX + 1, y, Math.max(0, xRight - ridgeX), 1);
+      pCtx.fillRect(ridgeX + 1, y, rightW, 1);
+      if (isMacro && rightW > 8 && ((row + Math.round(s * 5)) % 9) < 3) {
+        pCtx.fillStyle = midColor;
+        pCtx.fillRect(ridgeX + Math.floor(rightW * 0.45), y, Math.max(2, Math.floor(rightW * 0.16)), 1);
+      }
+
       if (ridgeHighlightColor) {
         pCtx.fillStyle = ridgeHighlightColor;
         pCtx.fillRect(xLeft, y, 1, 1);
-        pCtx.fillRect(ridgeX, y, 1, 1);
+        if (row < h * 0.72) {
+          pCtx.fillRect(ridgeX, y, 1, 1);
+        }
       }
     }
   }
 }
 
 /**
- * Builds a high-detail 4-shade sculpted pixel-art cloud sprite for smooth 60 FPS drifting.
+ * Draws a clean 3-tier Bayer-dithered atmospheric horizon mist band for depth separation.
+ */
+function drawHorizonMistBand(
+  pCtx: CanvasRenderingContext2D,
+  sw: number,
+  topY: number,
+  height: number,
+  color: string
+) {
+  const iy0 = Math.round(topY);
+  const ih = Math.max(3, Math.round(height));
+  pCtx.fillStyle = color;
+  for (let dy = 0; dy < ih; dy++) {
+    const y = iy0 + dy;
+    const progress = dy / Math.max(1, ih - 1);
+    const threshold = Math.round((1 - Math.abs(progress - 0.5) * 1.4) * 11);
+    if (threshold <= 0) continue;
+    const row = BAYER_4X4[y & 3];
+    for (let x = 0; x < sw; x++) {
+      if (row[x & 3] < threshold) {
+        pCtx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+/**
+ * Draws a varied pixel-art conifer/pine treeline silhouette strip along a ridge/valley base.
+ */
+function drawConiferTreelineStrip(
+  sCtx: CanvasRenderingContext2D,
+  sw: number,
+  baseY: number,
+  treeHeight: number,
+  darkCol: string,
+  midCol: string,
+  litCol: string,
+  seed = 0
+) {
+  const step = Math.max(4, Math.round(treeHeight * 0.42));
+  for (let x = 2; x < sw - 2; x += step) {
+    const hash = Math.abs(Math.sin(x * 0.37 + seed * 1.9));
+    const h = Math.max(6, Math.round(treeHeight * (0.58 + hash * 0.56)));
+    const halfW = Math.max(2, Math.round(h * 0.42));
+    const cx = x + Math.round((hash - 0.5) * 2);
+    for (let row = 0; row < h; row++) {
+      const tierFrac = (row % Math.max(3, Math.round(h * 0.3))) / Math.max(3, Math.round(h * 0.3));
+      const overallFrac = row / h;
+      const wRow = Math.max(1, Math.round(halfW * (0.35 * overallFrac + 0.65 * Math.min(1, overallFrac * 0.62 + tierFrac * 0.48))));
+      const ry = baseY - h + row;
+      // Only kiss the upper 45% left-edge needles with litCol so the treeline reads as deep forest
+      const leftW = Math.max(1, wRow);
+      sCtx.fillStyle = overallFrac < 0.48 ? litCol : midCol;
+      sCtx.fillRect(cx - leftW, ry, Math.max(1, Math.ceil(leftW * 0.35)), 1);
+      sCtx.fillStyle = midCol;
+      sCtx.fillRect(cx - leftW + Math.ceil(leftW * 0.35), ry, Math.max(1, Math.floor(leftW * 0.65)), 1);
+      sCtx.fillStyle = darkCol;
+      sCtx.fillRect(cx, ry, Math.max(1, wRow), 1);
+    }
+  }
+}
+
+/**
+ * Builds a sculpted, flat-bottomed 4-shade pixel-art cumulus cloud sprite for smooth 60 FPS drifting.
  */
 function getPixelCloudSprite(
   variant: number,
   topCol: string,
   upperCol: string,
   midCol: string,
-  shadowCol: string
+  shadowCol: string,
+  scale = 1
 ): HTMLCanvasElement | null {
-  const sw = 44 + (variant % 3) * 10;
-  const sh = 18;
+  const s = Math.max(1, Math.round(scale));
+  const baseW = 62 + (variant % 3) * 14;
+  const baseH = 19 + (variant % 2) * 3;
+  const sw = baseW * s;
+  const sh = baseH * s;
   return getOrBuildPixelSprite(
-    `cloud_${variant}_${topCol}_${midCol}_${shadowCol}`,
+    `cloud_v4_${variant}_${topCol}_${midCol}_${shadowCol}_s${s}`,
     sw,
     sh,
     (sCtx, w, h) => {
-      const baseY = h - 5;
-      // Under-shadow base
-      sCtx.fillStyle = shadowCol;
-      sCtx.fillRect(4, baseY + 2, w - 8, 3);
-      // Lower cloud body
+      const flatY = h - 3 * s;
+      const lobes =
+        variant % 3 === 0
+          ? [
+              { x: 0.16, y: 0.76, r: 0.22 },
+              { x: 0.32, y: 0.56, r: 0.32 },
+              { x: 0.52, y: 0.44, r: 0.39 },
+              { x: 0.72, y: 0.58, r: 0.30 },
+              { x: 0.85, y: 0.76, r: 0.20 },
+            ]
+          : variant % 3 === 1
+            ? [
+                { x: 0.14, y: 0.74, r: 0.21 },
+                { x: 0.30, y: 0.58, r: 0.29 },
+                { x: 0.48, y: 0.42, r: 0.40 },
+                { x: 0.68, y: 0.52, r: 0.32 },
+                { x: 0.84, y: 0.74, r: 0.21 },
+              ]
+            : [
+                { x: 0.16, y: 0.72, r: 0.23 },
+                { x: 0.36, y: 0.48, r: 0.36 },
+                { x: 0.58, y: 0.54, r: 0.32 },
+                { x: 0.76, y: 0.66, r: 0.24 },
+                { x: 0.88, y: 0.78, r: 0.17 },
+              ];
+
+      // 1. Midtone cumulus silhouette base (no dark under-ring halos)
+      for (const l of lobes) {
+        drawPixelDisc(sCtx, w * l.x, h * l.y + s, Math.max(2, Math.round(h * l.r)), midCol);
+      }
+      // 2. Soft sunlit upper body domes
+      for (const l of lobes) {
+        drawPixelDisc(
+          sCtx,
+          w * l.x - s * 0.5,
+          h * l.y - s * 0.5,
+          Math.max(2, Math.round(h * l.r * 0.84)),
+          upperCol
+        );
+      }
+      // 3. Bright top specular crests on primary cumulus crowns
+      for (let i = 1; i < lobes.length - 1; i++) {
+        const l = lobes[i];
+        drawPixelDisc(
+          sCtx,
+          w * l.x - s,
+          h * l.y - s * 1.6,
+          Math.max(1, Math.round(h * l.r * 0.54)),
+          topCol
+        );
+      }
+      // 4. Flat cumulus underside shelf with clean horizontal shadow & wispy tails
+      sCtx.clearRect(0, flatY, w, h - flatY);
       sCtx.fillStyle = midCol;
-      sCtx.fillRect(2, baseY - 2, w - 4, 5);
-      // Upper sculpted puffs
-      const p1X = Math.round(w * 0.16);
-      const p1W = Math.round(w * 0.62);
-      const p2X = Math.round(w * 0.28);
-      const p2W = Math.round(w * 0.36);
+      sCtx.fillRect(Math.round(w * 0.08), flatY - s * 2, Math.round(w * 0.84), s * 2);
+      sCtx.fillStyle = shadowCol;
+      sCtx.fillRect(Math.round(w * 0.14), flatY - s, Math.round(w * 0.72), s);
+      // Tapered wispy side tails
       sCtx.fillStyle = upperCol;
-      sCtx.fillRect(p1X, baseY - 6, p1W, 5);
-      sCtx.fillRect(p2X, baseY - 10, p2W, 5);
-      // 1-texel crisp sunlit top rims
-      sCtx.fillStyle = topCol;
-      sCtx.fillRect(p2X + 1, baseY - 11, p2W - 2, 2);
-      sCtx.fillRect(p1X + 1, baseY - 7, Math.round(w * 0.14), 1);
-      sCtx.fillRect(p2X + p2W, baseY - 7, Math.round(w * 0.12), 1);
-      sCtx.fillRect(3, baseY - 3, Math.round(w * 0.14), 1);
+      sCtx.fillRect(Math.round(w * 0.03), flatY - s * 2, Math.round(w * 0.09), s);
+      sCtx.fillRect(Math.round(w * 0.88), flatY - s * 2, Math.round(w * 0.09), s);
     }
   );
 }
@@ -440,6 +598,7 @@ export function drawTitleStarryNightBackdrop(
   nowMs: number
 ) {
   const px = resolveTexelScale(w, h);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -447,26 +606,54 @@ export function drawTitleStarryNightBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  const staticLayer = getOrBuildStaticLayer('title_starry_hi', 'v3', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('title_starry_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      ['#020410', '#05091d', '#08102b', '#0c173b', '#11204d', '#16295c', '#101d42', '#080f26'],
-      10
+      ['#020410', '#04081a', '#070e29', '#0b163b', '#101f4d', '#15285c', '#101d42', '#070d21'],
+      14
     );
-    drawPixelDisc(sCtx, sw * 0.24, sh * 0.28, Math.round(sw * 0.13), '#132761', true);
-    drawPixelDisc(sCtx, sw * 0.68, sh * 0.24, Math.round(sw * 0.15), '#201a5e', true);
 
-    // High-bit pixel ringed exoplanet
-    const plX = Math.round(sw * 0.8);
-    const plY = Math.round(sh * 0.23);
-    const plR = Math.max(12, Math.round(Math.min(sw, sh) * 0.085));
-    drawPixelRing(sCtx, plX, plY, plR * 1.95, plR * 0.48, 2, '#4f46e5', -0.28, Math.PI, Math.PI * 2);
-    drawPixelDisc(sCtx, plX, plY, plR, '#1e3a8a');
-    drawPixelDisc(sCtx, plX - 2, plY - 2, Math.max(3, plR - 3), '#2563eb');
-    drawPixelDisc(sCtx, plX - Math.round(plR * 0.35), plY - Math.round(plR * 0.35), Math.max(2, Math.round(plR * 0.45)), '#67e8f9', true);
-    drawPixelRing(sCtx, plX, plY, plR * 1.95, plR * 0.48, 2, '#7dd3fc', -0.28, 0, Math.PI);
+    // Subtle diagonal Milky Way cosmic dust corridor
+    for (let k = 0; k < 14; k++) {
+      const mx = sw * (0.08 + k * 0.065);
+      const my = sh * (0.62 - k * 0.036);
+      drawPixelDisc(sCtx, mx, my, Math.max(6, Math.round(sh * (0.11 + (k % 3) * 0.03))), '#132458', true);
+    }
+    drawPixelDisc(sCtx, sw * 0.24, sh * 0.28, Math.round(sw * 0.13), '#172d6e', true);
+    drawPixelDisc(sCtx, sw * 0.68, sh * 0.24, Math.round(sw * 0.15), '#251e6b', true);
+
+    // Crisp banded ringed exoplanet + tiny crescent moonlet
+    const plX = Math.round(sw * 0.79);
+    const plY = Math.round(sh * 0.24);
+    const plR = Math.max(12, Math.round(Math.min(sw, sh) * 0.092));
+    drawPixelRing(sCtx, plX, plY, plR * 2.05, plR * 0.48, Math.max(2, s + 1), '#3730a3', -0.28, Math.PI, Math.PI * 2, true);
+    drawPixelRing(sCtx, plX, plY, plR * 1.72, plR * 0.39, s, '#6366f1', -0.28, Math.PI, Math.PI * 2);
+
+    const bands = ['#172554', '#1e3a8a', '#2563eb', '#3b82f6', '#2563eb', '#1e40af', '#0f172a'];
+    const r2 = plR * plR;
+    for (let dy = -plR; dy <= plR; dy++) {
+      const maxDx = Math.floor(Math.sqrt(r2 - dy * dy));
+      const bIdx = Math.min(bands.length - 1, Math.floor(((dy + plR) / (plR * 2)) * bands.length));
+      sCtx.fillStyle = bands[bIdx];
+      sCtx.fillRect(plX - maxDx, plY + dy, maxDx * 2 + 1, 1);
+      const litW = Math.max(1, Math.floor(maxDx * 0.55));
+      if (dy < 0) {
+        sCtx.fillStyle = '#38bdf8';
+        sCtx.fillRect(plX - maxDx, plY + dy, Math.max(1, Math.floor(litW * 0.5)), 1);
+      }
+      const shadowW = Math.max(1, Math.floor(maxDx * 0.42));
+      sCtx.fillStyle = '#090d24';
+      sCtx.fillRect(plX + maxDx - shadowW + 1, plY + dy, shadowW, 1);
+    }
+    drawPixelRing(sCtx, plX, plY, plR * 2.05, plR * 0.48, Math.max(2, s + 1), '#38bdf8', -0.28, 0, Math.PI, true);
+    drawPixelRing(sCtx, plX, plY, plR * 1.72, plR * 0.39, s, '#a5f3fc', -0.28, 0, Math.PI);
+
+    // Tiny orbital moonlet
+    const mR = Math.max(3, Math.round(plR * 0.22));
+    drawPixelDisc(sCtx, plX - Math.round(plR * 1.75), plY + Math.round(plR * 0.65), mR, '#94a3b8');
+    drawPixelDisc(sCtx, plX - Math.round(plR * 1.75) - 1, plY + Math.round(plR * 0.65) - 1, Math.max(1, mR - 1), '#e2e8f0');
   });
 
   if (staticLayer) {
@@ -474,42 +661,59 @@ export function drawTitleStarryNightBackdrop(
   }
 
   // Smooth twinkling pixel starfield
-  for (let i = 0; i < 95; i++) {
+  const starSize = px * s;
+  for (let i = 0; i < 110; i++) {
     const sx = Math.round(((((i * 197 + 53) % 997) / 997) * w - t * (4 + (i % 3) * 4) + w * 10) % w);
-    const sy = Math.round((((i * 313 + 97) % 991) / 991) * (h * 0.8));
+    const sy = Math.round((((i * 313 + 97) % 991) / 991) * (h * 0.82));
     const pulse = 0.5 + 0.5 * Math.sin(t * (1.8 + (i % 4) * 0.4) + i * 1.3);
     if (pulse < 0.22) continue;
     ctx.fillStyle =
       i % 7 === 0 ? '#7dd3fc' : i % 11 === 0 ? '#d8b4fe' : i % 13 === 0 ? '#fef08a' : '#f1f5f9';
-    ctx.fillRect(sx, sy, px, px);
-    if (i % 14 === 0 && pulse > 0.78) {
-      ctx.fillRect(sx - px, sy, px * 3, px);
-      ctx.fillRect(sx, sy - px, px, px * 3);
+    ctx.fillRect(sx, sy, i % 3 === 0 ? starSize : px, i % 3 === 0 ? starSize : px);
+    if (i % 14 === 0 && pulse > 0.75) {
+      ctx.fillRect(sx - starSize, sy, starSize * 3, px);
+      ctx.fillRect(sx, sy - starSize, px, starSize * 3);
     }
   }
 
-  // Smooth 60 FPS floating pixel sky-islands
-  const islandSprite = getOrBuildPixelSprite('title_sky_island', 44, 32, (sCtx) => {
-    sCtx.fillStyle = '#0c1636';
-    sCtx.fillRect(2, 16, 40, 5);
-    sCtx.fillRect(6, 21, 32, 4);
-    sCtx.fillRect(12, 25, 20, 4);
+  // Detailed floating pixel sky-islands with rocky undersides, crystal monolith & foliage
+  const islandSprite = getOrBuildPixelSprite(`title_sky_island_v5_s${s}`, 48 * s, 34 * s, (sCtx, sw) => {
+    const cy = 16 * s;
+    // Tapered faceted rock keel
+    sCtx.fillStyle = '#0a122e';
+    sCtx.fillRect(4 * s, cy, sw - 8 * s, 4 * s);
+    sCtx.fillRect(8 * s, cy + 4 * s, sw - 16 * s, 4 * s);
+    sCtx.fillRect(14 * s, cy + 8 * s, sw - 28 * s, 4 * s);
+    sCtx.fillRect(19 * s, cy + 12 * s, sw - 38 * s, 3 * s);
+    // Lit stone terrace top & left rock face
+    sCtx.fillStyle = '#1e293b';
+    sCtx.fillRect(4 * s, cy, 10 * s, 4 * s);
     sCtx.fillStyle = '#38bdf8';
-    sCtx.fillRect(3, 16, 38, 1);
+    sCtx.fillRect(5 * s, cy, sw - 10 * s, s);
+    sCtx.fillStyle = '#22c55e';
+    sCtx.fillRect(7 * s, cy - s, 10 * s, s);
+    sCtx.fillRect(29 * s, cy - s, 11 * s, s);
+    // Central crystal shrine tower
     sCtx.fillStyle = '#070e24';
-    sCtx.fillRect(18, 4, 8, 12);
-    sCtx.fillRect(21, 1, 2, 3);
+    sCtx.fillRect(19 * s, 4 * s, 10 * s, 12 * s);
+    sCtx.fillStyle = '#1e293b';
+    sCtx.fillRect(19 * s, 4 * s, 3 * s, 12 * s);
+    sCtx.fillRect(22 * s, 1 * s, 4 * s, 3 * s);
     sCtx.fillStyle = '#67e8f9';
-    sCtx.fillRect(21, 0, 2, 1);
+    sCtx.fillRect(23 * s, 0, 2 * s, 2 * s);
     sCtx.fillStyle = '#c084fc';
-    sCtx.fillRect(20, 7, 1, 2);
-    sCtx.fillRect(23, 10, 1, 2);
+    sCtx.fillRect(21 * s, 7 * s, 2 * s, 3 * s);
+    sCtx.fillRect(25 * s, 10 * s, 2 * s, 3 * s);
+    // Hanging vines
+    sCtx.fillStyle = '#0ea5e9';
+    sCtx.fillRect(9 * s, cy + 4 * s, s, 5 * s);
+    sCtx.fillRect(36 * s, cy + 4 * s, s, 4 * s);
   });
 
   const span = w + 180;
   for (let i = 0; i < 6; i++) {
     const ix = wrapModFloat(i * (span / 6) - t * 14, span) - 90;
-    const iy = h * 0.74 + (i % 2 === 0 ? -14 : 6) + Math.sin(t * 1.1 + i) * 5;
+    const iy = h * 0.72 + (i % 2 === 0 ? -14 : 6) + Math.sin(t * 1.1 + i) * 5;
     drawSpriteSmooth(ctx, islandSprite, ix, iy, px);
   }
 
@@ -523,6 +727,7 @@ export function drawNexusHyperspaceBackdrop(
   nowMs: number
 ) {
   const px = resolveTexelScale(w, h);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const timeSec = nowMs * 0.001;
@@ -530,18 +735,21 @@ export function drawNexusHyperspaceBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  const staticLayer = getOrBuildStaticLayer('nexus_hyperspace_hi', 'v3', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('nexus_hyperspace_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      ['#05020f', '#09041c', '#100729', '#170a38', '#1f0d47', '#150833', '#0a041a'],
-      10
+      ['#04010d', '#080319', '#0f0628', '#170a3b', '#1f0e4f', '#150833', '#090318'],
+      14
     );
     const vpX = Math.round(sw * 0.5);
     const vpY = Math.round(sh * 0.42);
-    drawPixelDisc(sCtx, vpX, vpY, Math.round(Math.min(sw, sh) * 0.34), '#280e52', true);
-    drawPixelDisc(sCtx, vpX, vpY, Math.round(Math.min(sw, sh) * 0.18), '#461375', true);
+    const rBase = Math.round(Math.min(sw, sh) * 0.36);
+    drawPixelDisc(sCtx, vpX, vpY, rBase, '#260d4f', true);
+    drawPixelDisc(sCtx, vpX, vpY, Math.round(rBase * 0.65), '#3e1273', true);
+    drawPixelDisc(sCtx, vpX, vpY, Math.round(rBase * 0.34), '#581c87', true);
+    drawPixelRing(sCtx, vpX, vpY, rBase * 0.44, rBase * 0.44, s, '#7e22ce', 0, 0, Math.PI * 2, true);
   });
 
   if (staticLayer) {
@@ -554,8 +762,8 @@ export function drawNexusHyperspaceBackdrop(
   const maxSpan = Math.hypot(w, h) * 0.65;
   const baseProj = minDim * 0.085;
 
-  // Smooth 60 FPS pixel-stepped radial hyperspace streaks
-  for (let i = 0; i < 72; i++) {
+  // Tapered crisp hyperspace streaks + core portal shimmer
+  for (let i = 0; i < 86; i++) {
     const angle = i * 2.399963229728653;
     const speed = 0.22 + (i % 7) * 0.032;
     const phase = (timeSec * speed + i * 0.61803398875) % 1;
@@ -567,9 +775,9 @@ export function drawNexusHyperspaceBackdrop(
 
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
-    const steps = Math.max(3, Math.min(14, Math.ceil((rHead - rTail) / (px * 2))));
+    const steps = Math.max(4, Math.min(18, Math.ceil((rHead - rTail) / (px * 1.5))));
     const mod = i % 10;
-    ctx.fillStyle =
+    const col =
       mod < 5
         ? phase > 0.6
           ? '#7dd3fc'
@@ -579,11 +787,13 @@ export function drawNexusHyperspaceBackdrop(
             ? '#f0abfc'
             : '#a21caf'
           : '#ffffff';
-    for (let s = 0; s <= steps; s++) {
-      const r = rTail + ((rHead - rTail) * s) / steps;
+    ctx.fillStyle = col;
+    for (let st = 0; st <= steps; st++) {
+      const r = rTail + ((rHead - rTail) * st) / steps;
       const sx = Math.round((vpX + cosA * r) / px) * px;
       const sy = Math.round((vpY + sinA * r) / px) * px;
-      ctx.fillRect(sx, sy, px, px);
+      const thick = st > steps * 0.72 ? px * s : px;
+      ctx.fillRect(sx, sy, thick, thick);
     }
   }
 
@@ -606,6 +816,7 @@ export function drawBaselineBiomeBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -618,146 +829,240 @@ export function drawBaselineBiomeBackdrop(
   const parScreenY = Math.max(-28, Math.min(28, camY * 0.045));
 
   if (worldKind === 'mine_shaft' || family === 'cave_blast') {
-    const staticLayer = getOrBuildStaticLayer('baseline_cave_hi', 'v3', pw, ph, (sCtx, sw, sh) => {
+    const staticLayer = getOrBuildStaticLayer('baseline_cave_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
       drawDitheredSkyBands(
         sCtx,
         sw,
         sh,
-        ['#070a12', '#0b101d', '#0f1628', '#141d33', '#19233d', '#1f1b33', '#161226'],
-        10
+        ['#05070e', '#090d1a', '#0d1324', '#121a30', '#17213b', '#1c1830', '#110f20'],
+        14
       );
+      drawPixelDisc(sCtx, sw * 0.3, sh * 0.48, Math.round(sh * 0.24), '#162844', true);
+      drawPixelDisc(sCtx, sw * 0.72, sh * 0.56, Math.round(sh * 0.22), '#1a2040', true);
     });
     if (staticLayer) ctx.drawImage(staticLayer, 0, 0, pw, ph, 0, 0, w, h);
 
-    const caveStrip = getOrBuildPixelSprite('cave_pillars_strip', 180, ph, (sCtx, sw, sh) => {
-      const positions = [18, 76, 134];
+    // Far shadowy rock stalagmite/cavern ridge
+    const farCaveH = Math.max(24, Math.round(ph * 0.55));
+    const farCaveStrip = getOrBuildPixelSprite(`cave_far_rock_v5_s${s}`, 240 * s, farCaveH, (sCtx, sw, sh) => {
+      drawPixelMountainPeak(sCtx, sw * 0.22, sh * 0.18, sh, sw * 0.24, sw * 0.26, '#141c30', '#0e1424', '#080b16', '#334155', 0, 1);
+      drawPixelMountainPeak(sCtx, sw * 0.62, sh * 0.1, sh, sw * 0.28, sw * 0.26, '#162036', '#0f1628', '#090c18', '#475569', 0, 2);
+      drawPixelMountainPeak(sCtx, sw * 0.92, sh * 0.22, sh, sw * 0.2, sw * 0.2, '#141c30', '#0e1424', '#080b16', '#334155', 0, 3);
+    });
+    drawTiledStripSmooth(ctx, farCaveStrip, parFarScreenX * 0.7, h - farCaveH * px - parScreenY * 0.4, w, px);
+
+    // Beveled mine-shaft stone & timber pillars with miner lanterns + crystal veins
+    const caveStrip = getOrBuildPixelSprite(`cave_pillars_strip_v5_s${s}`, 200 * s, ph, (sCtx, sw, sh) => {
+      const positions = [20 * s, 86 * s, 150 * s];
       for (let i = 0; i < positions.length; i++) {
         const x0 = positions[i];
-        const colW = 18 + (i % 2) * 4;
-        sCtx.fillStyle = '#0f172a';
+        const colW = (18 + (i % 2) * 4) * s;
+        // Rock pillar body with chiseled bevel
+        sCtx.fillStyle = '#0c1222';
         sCtx.fillRect(x0, 0, colW, sh);
-        sCtx.fillStyle = '#1e293b';
-        sCtx.fillRect(x0 + 2, 0, 4, sh);
+        sCtx.fillStyle = '#182238';
+        sCtx.fillRect(x0 + s, 0, Math.max(2, Math.round(colW * 0.35)), sh);
         sCtx.fillStyle = '#334155';
-        sCtx.fillRect(x0 + 1, 0, 1, sh);
-        const cy = Math.round(sh * (0.25 + i * 0.22));
+        sCtx.fillRect(x0, 0, s, sh);
+        // Horizontal mine timber cross-brace
+        const braceY = Math.round(sh * (0.28 + i * 0.14));
+        sCtx.fillStyle = '#451a03';
+        sCtx.fillRect(x0 - 2 * s, braceY, colW + 4 * s, 4 * s);
+        sCtx.fillStyle = '#78350f';
+        sCtx.fillRect(x0 - 2 * s, braceY, colW + 4 * s, s);
+        // Warm hanging miner lantern
+        const lx = x0 + Math.round(colW * 0.5);
+        sCtx.fillStyle = '#fbbf24';
+        sCtx.fillRect(lx - s, braceY + 5 * s, 2 * s, 3 * s);
+        sCtx.fillStyle = '#fffbeb';
+        sCtx.fillRect(lx, braceY + 6 * s, s, s);
+        // Glowing cyan ore/crystal vein embedded in rock pillar
+        const cy = Math.round(sh * (0.52 + (i % 2) * 0.18));
         sCtx.fillStyle = '#0891b2';
-        sCtx.fillRect(x0 + 7, cy, 5, 14);
+        sCtx.fillRect(x0 + 4 * s, cy, 4 * s, 10 * s);
+        sCtx.fillRect(x0 + 7 * s, cy + 3 * s, 3 * s, 6 * s);
         sCtx.fillStyle = '#67e8f9';
-        sCtx.fillRect(x0 + 8, cy + 2, 2, 10);
+        sCtx.fillRect(x0 + 5 * s, cy + s, 2 * s, 7 * s);
       }
     });
-    drawTiledStripSmooth(ctx, caveStrip, parFarScreenX, 0, w, px);
+    drawTiledStripSmooth(ctx, caveStrip, parMidScreenX * 0.75, 0, w, px);
+
+    // Subtle floating cavern dust spores
+    for (let sp = 0; sp < 14; sp++) {
+      const fx = wrapModFloat((((sp * 179 + 31) % 997) / 997) * w + Math.sin(t * 0.9 + sp) * 14 - parMidScreenX * 0.5, w);
+      const fy = wrapModFloat((((sp * 241 + 19) % 991) / 991) * h - t * (5 + (sp % 3) * 2), h);
+      ctx.fillStyle = sp % 2 === 0 ? '#67e8f9' : '#fcd34d';
+      ctx.fillRect(Math.round(fx), Math.round(fy), px * s, px * s);
+    }
+
     ctx.restore();
     return;
   }
 
   if (family === 'arctic_tundra') {
-    const staticLayer = getOrBuildStaticLayer('baseline_arctic_hi', 'v3', pw, ph, (sCtx, sw, sh) => {
+    const staticLayer = getOrBuildStaticLayer('baseline_arctic_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
       drawDitheredSkyBands(
         sCtx,
         sw,
         sh,
-        ['#071221', '#0c1f38', '#132f50', '#1d446b', '#2b5d87', '#427ba3', '#629ec2', '#84c1e0'],
-        10
+        ['#06101f', '#0a1c33', '#112c4d', '#1b4169', '#295b85', '#4079a3', '#609cc2', '#89c4e3'],
+        14
       );
+      // Faint polar horizon glow & crisp pale sun disc
+      const sunX = Math.round(sw * 0.75);
+      const sunY = Math.round(sh * 0.24);
+      const sunR = Math.max(8, Math.round(Math.min(sw, sh) * 0.068));
+      drawPixelDisc(sCtx, sunX, sunY, sunR + 6 * s, '#629ec2', true);
+      drawPixelDisc(sCtx, sunX, sunY, sunR + 2 * s, '#bae6fd', true);
+      drawPixelDisc(sCtx, sunX, sunY, sunR, '#f0f9ff');
+      drawHorizonMistBand(sCtx, sw, Math.round(sh * 0.62), Math.max(8, Math.round(sh * 0.14)), '#84c1e0');
     });
     if (staticLayer) ctx.drawImage(staticLayer, 0, 0, pw, ph, 0, 0, w, h);
 
-    const arcticPeaks = getOrBuildPixelSprite('arctic_peaks_strip', 240, Math.round(ph * 0.55), (sCtx, sw, sh) => {
-      drawPixelMountainPeak(sCtx, 45, 12, sh, 45, 48, '#3b6b94', '#2d567a', '#1e3d59', '#f0f9ff', Math.round(sh * 0.3));
-      drawPixelMountainPeak(sCtx, 125, 4, sh, 54, 54, '#477ba6', '#35628a', '#234564', '#ffffff', Math.round(sh * 0.34));
-      drawPixelMountainPeak(sCtx, 200, 16, sh, 42, 40, '#3b6b94', '#2d567a', '#1e3d59', '#e0f2fe', Math.round(sh * 0.26));
+    // Far jagged icy mountain range
+    const farH = Math.max(24, Math.round(ph * 0.5));
+    const arcticFar = getOrBuildPixelSprite(`arctic_far_v5_s${s}`, 260 * s, farH, (sCtx, sw, sh) => {
+      drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.14, sh, sw * 0.2, sw * 0.22, '#5a8eb8', '#42739c', '#2d5375', '#e0f2fe', Math.round(sh * 0.34), 4);
+      drawPixelMountainPeak(sCtx, sw * 0.5, sh * 0.06, sh, sw * 0.24, sw * 0.24, '#6aa0cc', '#4c80ab', '#325b80', '#ffffff', Math.round(sh * 0.38), 5);
+      drawPixelMountainPeak(sCtx, sw * 0.82, sh * 0.18, sh, sw * 0.2, sw * 0.19, '#5a8eb8', '#42739c', '#2d5375', '#e0f2fe', Math.round(sh * 0.3), 6);
     });
-    drawTiledStripSmooth(ctx, arcticPeaks, parMidScreenX, h * 0.46 - parScreenY, w, px);
+    drawTiledStripSmooth(ctx, arcticFar, parFarScreenX, h * 0.45 - parScreenY * 0.45, w, px);
+
+    // Mid snow-clad ridges + subtle frosty pine silhouettes
+    const midH = Math.max(20, Math.round(ph * 0.4));
+    const arcticPeaks = getOrBuildPixelSprite(`arctic_peaks_strip_v5_s${s}`, 240 * s, midH, (sCtx, sw, sh) => {
+      drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.18, sh, sw * 0.2, sw * 0.22, '#3b6b94', '#2d567a', '#1e3d59', '#f0f9ff', Math.round(sh * 0.34), 7);
+      drawPixelMountainPeak(sCtx, sw * 0.52, sh * 0.08, sh, sw * 0.24, sw * 0.24, '#477ba6', '#35628a', '#234564', '#ffffff', Math.round(sh * 0.4), 8);
+      drawPixelMountainPeak(sCtx, sw * 0.84, sh * 0.22, sh, sw * 0.19, sw * 0.18, '#3b6b94', '#2d567a', '#1e3d59', '#e0f2fe', Math.round(sh * 0.3), 9);
+      drawConiferTreelineStrip(sCtx, sw, sh, Math.max(8, Math.round(sh * 0.22)), '#162d47', '#234564', '#609cc2', 11);
+    });
+    drawTiledStripSmooth(ctx, arcticPeaks, parMidScreenX, h * 0.58 - parScreenY, w, px);
+
+    // Light polar snow drift
+    ctx.fillStyle = '#e0f2fe';
+    for (let fl = 0; fl < 16; fl++) {
+      const fx = wrapModFloat((((fl * 193 + 29) % 997) / 997) * w + t * (9 + (fl % 3) * 3) - parMidScreenX, w);
+      const fy = wrapModFloat((((fl * 137 + 17) % 991) / 991) * h + t * (16 + (fl % 3) * 5), h);
+      ctx.fillRect(Math.round(fx), Math.round(fy), px * s, px * s);
+    }
     ctx.restore();
     return;
   }
 
   if (family === 'desert_blast') {
-    const staticLayer = getOrBuildStaticLayer('baseline_desert_hi', 'v3', pw, ph, (sCtx, sw, sh) => {
+    const staticLayer = getOrBuildStaticLayer('baseline_desert_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
       drawDitheredSkyBands(
         sCtx,
         sw,
         sh,
-        ['#8c2d0e', '#ad3812', '#c94a18', '#df6222', '#ee7f33', '#f59f4c', '#f9bf6b', '#fde68a'],
-        10
+        ['#7c250b', '#9e3110', '#bf4215', '#d95a1e', '#eb782f', '#f49a47', '#f8bc67', '#fde68a'],
+        14
       );
       const sunX = Math.round(sw * 0.76);
       const sunY = Math.round(sh * 0.22);
-      const sunR = Math.max(10, Math.round(Math.min(sw, sh) * 0.08));
-      drawPixelDisc(sCtx, sunX, sunY, sunR + 8, '#fbd38d', true);
-      drawPixelDisc(sCtx, sunX, sunY, sunR + 3, '#fef08a', true);
+      const sunR = Math.max(10, Math.round(Math.min(sw, sh) * 0.082));
+      drawPixelDisc(sCtx, sunX, sunY, sunR + 8 * s, '#fbd38d', true);
+      drawPixelDisc(sCtx, sunX, sunY, sunR + 3 * s, '#fef08a', true);
       drawPixelDisc(sCtx, sunX, sunY, sunR, '#fffbeb');
+      drawHorizonMistBand(sCtx, sw, Math.round(sh * 0.56), Math.max(8, Math.round(sh * 0.14)), '#fde68a');
     });
     if (staticLayer) ctx.drawImage(staticLayer, 0, 0, pw, ph, 0, 0, w, h);
 
-    const desertMesas = getOrBuildPixelSprite('desert_mesa_strip', 220, Math.round(ph * 0.44), (sCtx, sw, sh) => {
+    // Far hazy canyon buttes & warm wind-carved sand ridges
+    const farMesaH = Math.max(20, Math.round(ph * 0.42));
+    const farDesert = getOrBuildPixelSprite(`desert_far_buttes_v5_s${s}`, 240 * s, farMesaH, (sCtx, sw, sh) => {
+      drawPixelMountainPeak(sCtx, sw * 0.22, sh * 0.2, sh, sw * 0.22, sw * 0.24, '#c05621', '#a3441b', '#873414', '#f6ad55', 0, 12);
+      drawPixelMountainPeak(sCtx, sw * 0.65, sh * 0.12, sh, sw * 0.24, sw * 0.24, '#c95e24', '#ab491d', '#8c3716', '#fbd38d', 0, 13);
+    });
+    drawTiledStripSmooth(ctx, farDesert, parFarScreenX, h * 0.52 - parScreenY * 0.45, w, px);
+
+    // Stratified tapered canyon mesas with talus slopes & saguaro silhouettes
+    const midMesaH = Math.max(24, Math.round(ph * 0.42));
+    const desertMesas = getOrBuildPixelSprite(`desert_mesa_strip_v5_s${s}`, 240 * s, midMesaH, (sCtx, sw, sh) => {
       const specs = [
-        { x: 14, y: 12, w: 68 },
-        { x: 96, y: 4, w: 74 },
-        { x: 178, y: 18, w: 40 },
+        { x: 16 * s, y: Math.round(sh * 0.22), w: 68 * s },
+        { x: 102 * s, y: Math.round(sh * 0.08), w: 78 * s },
+        { x: 188 * s, y: Math.round(sh * 0.30), w: 46 * s },
       ];
       for (const m of specs) {
-        sCtx.fillStyle = '#9c4221';
-        sCtx.fillRect(m.x + 6, m.y, m.w - 12, sh - m.y);
-        sCtx.fillRect(m.x + 3, m.y + 6, m.w - 6, sh - m.y - 6);
-        sCtx.fillRect(m.x, m.y + 14, m.w, sh - m.y - 14);
-        sCtx.fillStyle = '#ed8936';
-        sCtx.fillRect(m.x + 6, m.y, m.w - 12, 3);
-        sCtx.fillStyle = '#c05621';
-        sCtx.fillRect(m.x + 3, m.y + 9, m.w - 6, 3);
-        sCtx.fillStyle = '#7b341e';
-        sCtx.fillRect(m.x + Math.round(m.w * 0.62), m.y + 3, Math.round(m.w * 0.3), sh - m.y - 3);
+        const mh = sh - m.y;
+        for (let r = 0; r < mh; r++) {
+          const frac = r / Math.max(1, mh);
+          // Stepped flat caprock top sloping out into wide talus apron
+          const apron = frac < 0.22 ? 0 : Math.round(Math.pow(frac - 0.22, 1.15) * 18 * s);
+          const xL = m.x + 6 * s - apron;
+          const totalW = m.w - 12 * s + apron * 2;
+          const shadowW = Math.round(totalW * 0.32);
+          const y = m.y + r;
+
+          const isStrataBand = (r >= 4 * s && r <= 6 * s) || (r >= 13 * s && r <= 15 * s);
+          sCtx.fillStyle = r < 2 * s ? '#f6ad55' : isStrataBand ? '#c05621' : '#9c4221';
+          sCtx.fillRect(xL, y, totalW - shadowW, 1);
+          sCtx.fillStyle = r < 2 * s ? '#dd6b20' : '#7b341e';
+          sCtx.fillRect(xL + totalW - shadowW, y, shadowW, 1);
+        }
+      }
+      // Crisp distant saguaro silhouettes along canyon floor
+      const cactiX = [8 * s, 92 * s, 182 * s];
+      for (const cx of cactiX) {
+        const ch = 12 * s;
+        sCtx.fillStyle = '#5f2512';
+        sCtx.fillRect(cx, sh - ch, 2 * s, ch);
+        sCtx.fillRect(cx - 3 * s, sh - Math.round(ch * 0.65), 3 * s, s);
+        sCtx.fillRect(cx - 3 * s, sh - Math.round(ch * 0.85), s, Math.round(ch * 0.25));
+        sCtx.fillRect(cx + 2 * s, sh - Math.round(ch * 0.52), 3 * s, s);
+        sCtx.fillRect(cx + 4 * s, sh - Math.round(ch * 0.72), s, Math.round(ch * 0.24));
       }
     });
-    drawTiledStripSmooth(ctx, desertMesas, parMidScreenX, h * 0.57 - parScreenY, w, px);
+    drawTiledStripSmooth(ctx, desertMesas, parMidScreenX, h * 0.58 - parScreenY, w, px);
     ctx.restore();
     return;
   }
 
   // Default Temperate Baseline High-Bit Pixel Sky
-  const staticLayer = getOrBuildStaticLayer('baseline_temperate_hi', 'v3', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('baseline_temperate_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      ['#1a5487', '#2366a1', '#2f78b8', '#3e8bce', '#509fe0', '#66b3ef', '#7ec5f7', '#9dd7fc'],
-      10
+      ['#154978', '#1d5b91', '#286eab', '#3682c4', '#4897da', '#5faceb', '#7bc0f5', '#a3dbfc'],
+      14
     );
     const sunX = Math.round(sw * 0.78);
-    const sunY = Math.round(Math.max(18, sh * 0.2));
+    const sunY = Math.round(Math.max(18 * s, sh * 0.2));
     const sunR = Math.max(9, Math.round(Math.min(sw, sh) * 0.068));
-    drawPixelDisc(sCtx, sunX, sunY, sunR + 9, '#bae6fd', true);
-    drawPixelDisc(sCtx, sunX, sunY, sunR + 4, '#fef08a', true);
+    drawPixelDisc(sCtx, sunX, sunY, sunR + 9 * s, '#bae6fd', true);
+    drawPixelDisc(sCtx, sunX, sunY, sunR + 4 * s, '#fef08a', true);
     drawPixelDisc(sCtx, sunX, sunY, sunR, '#fffbeb');
+    drawHorizonMistBand(sCtx, sw, Math.round(sh * 0.54), Math.max(8, Math.round(sh * 0.14)), '#bae6fd');
   });
   if (staticLayer) ctx.drawImage(staticLayer, 0, 0, pw, ph, 0, 0, w, h);
 
-  // Far parallax mountain range strip
-  const farH = Math.max(16, Math.round(ph * 0.5));
-  const farStrip = getOrBuildPixelSprite('temperate_far_mountains', 260, farH, (sCtx, _sw, sh) => {
-    drawPixelMountainPeak(sCtx, 48, 10, sh, 48, 52, '#5290bf', '#437eab', '#356a94', '#8fd0f9', Math.round(sh * 0.22));
-    drawPixelMountainPeak(sCtx, 134, 4, sh, 58, 56, '#5a97c7', '#4884b3', '#38709c', '#bae6fd', Math.round(sh * 0.25));
-    drawPixelMountainPeak(sCtx, 216, 14, sh, 46, 44, '#5290bf', '#437eab', '#356a94', '#8fd0f9', Math.round(sh * 0.2));
+  // Far parallax organic alpine mountain range strip
+  const farH = Math.max(24, Math.round(ph * 0.5));
+  const farStrip = getOrBuildPixelSprite(`temperate_far_mountains_v5_s${s}`, 280 * s, farH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.14, sh, sw * 0.19, sw * 0.21, '#5290bf', '#437eab', '#356a94', '#bae6fd', Math.round(sh * 0.22), 21);
+    drawPixelMountainPeak(sCtx, sw * 0.5, sh * 0.05, sh, sw * 0.22, sw * 0.22, '#5c9ac9', '#4884b3', '#38709c', '#e0f2fe', Math.round(sh * 0.26), 22);
+    drawPixelMountainPeak(sCtx, sw * 0.82, sh * 0.18, sh, sw * 0.18, sw * 0.18, '#5290bf', '#437eab', '#356a94', '#bae6fd', Math.round(sh * 0.19), 23);
   });
-  drawTiledStripSmooth(ctx, farStrip, parFarScreenX, h * 0.51 - parScreenY * 0.5, w, px);
+  drawTiledStripSmooth(ctx, farStrip, parFarScreenX, h * 0.5 - parScreenY * 0.5, w, px);
 
-  // Midground parallax mountain range strip
-  const midH = Math.max(14, Math.round(ph * 0.4));
-  const midStrip = getOrBuildPixelSprite('temperate_mid_mountains', 220, midH, (sCtx, _sw, sh) => {
-    drawPixelMountainPeak(sCtx, 42, 8, sh, 44, 46, '#38719e', '#2c5e87', '#204a6e', '#63a8db', 0);
-    drawPixelMountainPeak(sCtx, 118, 2, sh, 52, 50, '#3d78a6', '#2f648f', '#224e73', '#6eb2e3', 0);
-    drawPixelMountainPeak(sCtx, 188, 12, sh, 38, 36, '#38719e', '#2c5e87', '#204a6e', '#63a8db', 0);
+  // Midground forested foothills & pine treeline
+  const midH = Math.max(20, Math.round(ph * 0.39));
+  const midStrip = getOrBuildPixelSprite(`temperate_mid_mountains_v5_s${s}`, 240 * s, midH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.19, sh * 0.18, sh, sw * 0.2, sw * 0.21, '#326a94', '#26567d', '#1b4161', '#63a8db', 0, 24);
+    drawPixelMountainPeak(sCtx, sw * 0.52, sh * 0.08, sh, sw * 0.23, sw * 0.22, '#3a75a1', '#2c5e87', '#1f4769', '#7ec5f7', 0, 25);
+    drawPixelMountainPeak(sCtx, sw * 0.84, sh * 0.22, sh, sw * 0.18, sw * 0.18, '#326a94', '#26567d', '#1b4161', '#63a8db', 0, 26);
+    drawConiferTreelineStrip(sCtx, sw, sh, Math.max(8, Math.round(sh * 0.24)), '#13314a', '#1d4969', '#2f6b8f', 27);
   });
-  drawTiledStripSmooth(ctx, midStrip, parMidScreenX, h * 0.61 - parScreenY, w, px);
+  drawTiledStripSmooth(ctx, midStrip, parMidScreenX, h * 0.62 - parScreenY, w, px);
 
-  // Smooth 60 FPS drifting pixel-art clouds
+  // Smooth 60 FPS drifting sculpted pixel-art clouds
   const cloudSpan = w + 180;
   for (let i = 0; i < 6; i++) {
-    const sprite = getPixelCloudSprite(i, '#fffbeb', '#ffffff', '#e0f2fe', '#93c5fd');
+    const sprite = getPixelCloudSprite(i, '#fffbeb', '#ffffff', '#e0f2fe', '#93c5fd', s);
     const cx = wrapModFloat(i * (cloudSpan / 6) + t * (10 + (i % 3) * 3) - parFarScreenX * 0.35, cloudSpan) - 90;
-    const cy = h * (0.12 + (i % 3) * 0.095) + Math.sin(t * 0.6 + i) * 2;
+    const cy = h * (0.1 + (i % 3) * 0.095) + Math.sin(t * 0.6 + i) * 2;
     drawSpriteSmooth(ctx, sprite, cx, cy, px);
   }
 
@@ -778,6 +1083,7 @@ export function drawDeepSpaceStationBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -785,17 +1091,16 @@ export function drawDeepSpaceStationBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // 1. High-Bit Cached Deep Galactic Sky, Dithered Nebulae, Spiral Galaxy & Banded Ringed Gas Giant
-  const staticLayer = getOrBuildStaticLayer('scenery_deep_space_hi', 'v4', pw, ph, (sCtx, sw, sh) => {
+  // 1. Cached Deep Galactic Sky, Spiral Galaxy & Banded Ringed Gas Giant + Moonlet
+  const staticLayer = getOrBuildStaticLayer('scenery_deep_space_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      ['#02040d', '#040717', '#060c22', '#08122e', '#0b183b', '#0e204a', '#122759', '#0b1636'],
-      10
+      ['#02040d', '#040717', '#060c22', '#08122e', '#0b183b', '#0e204a', '#122759', '#0a1430'],
+      14
     );
 
-    // Multi-layered dithered cosmic nebulae
     const nebR1 = Math.max(20, Math.round(Math.min(sw, sh) * 0.25));
     drawPixelDisc(sCtx, sw * 0.24, sh * 0.34, nebR1, '#0b254a', true);
     drawPixelDisc(sCtx, sw * 0.26, sh * 0.32, Math.round(nebR1 * 0.68), '#0e3f6e', true);
@@ -805,46 +1110,44 @@ export function drawDeepSpaceStationBackdrop(
     drawPixelDisc(sCtx, sw * 0.72, sh * 0.32, nebR2, '#221452', true);
     drawPixelDisc(sCtx, sw * 0.7, sh * 0.3, Math.round(nebR2 * 0.65), '#3b1f7a', true);
 
-    // High-Resolution Pixel-Art Tilted Spiral Galaxy (Upper Left-Center)
+    // Tilted Spiral Galaxy (Upper Left-Center)
     const gx = Math.round(sw * 0.32);
     const gy = Math.round(sh * 0.28);
     const gScale = Math.max(22, Math.round(Math.min(sw, sh) * 0.21));
 
-    drawPixelRing(sCtx, gx, gy, gScale * 1.15, gScale * 0.42, 3, '#1e1b4b', -0.32, 0, Math.PI * 2, true);
-    drawPixelRing(sCtx, gx, gy, gScale * 0.86, gScale * 0.32, 2, '#312e81', -0.32, 0, Math.PI * 2, true);
-    drawPixelRing(sCtx, gx, gy, gScale * 0.58, gScale * 0.22, 2, '#4338ca', -0.32, 0, Math.PI * 2);
+    drawPixelRing(sCtx, gx, gy, gScale * 1.18, gScale * 0.43, Math.max(2, s + 1), '#1e1b4b', -0.32, 0, Math.PI * 2, true);
+    drawPixelRing(sCtx, gx, gy, gScale * 0.88, gScale * 0.32, s, '#312e81', -0.32, 0, Math.PI * 2, true);
+    drawPixelRing(sCtx, gx, gy, gScale * 0.58, gScale * 0.22, s, '#4338ca', -0.32, 0, Math.PI * 2);
 
+    const cosT = Math.cos(-0.32);
+    const sinT = Math.sin(-0.32);
     for (let arm = 0; arm < 2; arm++) {
       const armBase = arm * Math.PI;
-      for (let k = 1; k <= 36; k++) {
-        const theta = armBase + k * 0.17;
-        const rad = (k / 36) * gScale * 1.25;
+      for (let k = 1; k <= 52; k++) {
+        const theta = armBase + k * 0.125;
+        const rad = (k / 52) * gScale * 1.28;
         const lx = Math.cos(theta) * rad;
         const ly = Math.sin(theta) * rad * 0.4;
-        const cosT = Math.cos(-0.32);
-        const sinT = Math.sin(-0.32);
         const sx = Math.round(gx + lx * cosT - ly * sinT);
         const sy = Math.round(gy + lx * sinT + ly * cosT);
-        sCtx.fillStyle = k < 10 ? '#fef08a' : k % 2 === 0 ? '#67e8f9' : '#c084fc';
-        const sz = k < 8 ? 2 : 1;
+        sCtx.fillStyle = k < 14 ? '#fef08a' : k % 2 === 0 ? '#67e8f9' : '#c084fc';
+        const sz = k < 10 ? Math.max(2, s) : Math.max(1, Math.round(s * 0.75));
         sCtx.fillRect(sx, sy, sz, sz);
       }
     }
     drawPixelDisc(sCtx, gx, gy, Math.max(4, Math.round(gScale * 0.2)), '#fde047', true);
     drawPixelDisc(sCtx, gx, gy, Math.max(2, Math.round(gScale * 0.1)), '#fffbeb');
 
-    // Colossal Banded Pixel-Art Ringed Gas Giant Planet (Upper Right Horizon)
+    // Colossal Banded Ringed Gas Giant Planet + Storm Eye + Moonlet
     const pxPlanet = Math.round(sw * 0.74);
     const pyPlanet = Math.round(sh * 0.36);
-    const pr = Math.max(14, Math.round(Math.min(sw, sh) * 0.135));
+    const pr = Math.max(14, Math.round(Math.min(sw, sh) * 0.14));
     const ringTilt = 0.26;
 
-    // Rear planetary ring arcs
-    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 2.15, pr * 0.52, 3, '#334155', ringTilt, Math.PI, Math.PI * 2, true);
-    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.85, pr * 0.44, 2, '#38bdf8', ringTilt, Math.PI, Math.PI * 2);
-    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.6, pr * 0.37, 1, '#bae6fd', ringTilt, Math.PI, Math.PI * 2);
+    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 2.18, pr * 0.53, Math.max(2, s + 1), '#334155', ringTilt, Math.PI, Math.PI * 2, true);
+    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.86, pr * 0.44, s, '#38bdf8', ringTilt, Math.PI, Math.PI * 2);
+    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.6, pr * 0.37, s, '#bae6fd', ringTilt, Math.PI, Math.PI * 2);
 
-    // Banded Gas Giant Sphere (clipped scanlines with equatorial cloud belts)
     const bandPalette = ['#1e3a8a', '#2563eb', '#38bdf8', '#7dd3fc', '#3b82f6', '#1d4ed8', '#1e3a8a', '#172554'];
     const pr2 = pr * pr;
     for (let dy = -pr; dy <= pr; dy++) {
@@ -855,16 +1158,17 @@ export function drawDeepSpaceStationBackdrop(
       );
       sCtx.fillStyle = bandPalette[bandIdx];
       sCtx.fillRect(pxPlanet - maxDx, pyPlanet + dy, maxDx * 2 + 1, 1);
-      // Crescent shadow on right limb of planet
       const shadowW = Math.max(1, Math.floor(maxDx * 0.42));
       sCtx.fillStyle = '#0f172a';
       sCtx.fillRect(pxPlanet + maxDx - shadowW + 1, pyPlanet + dy, shadowW, 1);
     }
+    // Planetary atmospheric storm oval & tiny orbital moonlet
+    drawPixelDisc(sCtx, pxPlanet - Math.round(pr * 0.32), pyPlanet + Math.round(pr * 0.22), Math.max(2, Math.round(pr * 0.14)), '#e0f2fe');
+    drawPixelDisc(sCtx, pxPlanet - Math.round(pr * 1.5), pyPlanet - Math.round(pr * 0.85), Math.max(3, Math.round(pr * 0.16)), '#94a3b8');
 
-    // Front planetary ring arcs crossing cleanly over gas giant equator
-    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 2.15, pr * 0.52, 3, '#475569', ringTilt, 0, Math.PI, true);
-    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.85, pr * 0.44, 2, '#67e8f9', ringTilt, 0, Math.PI);
-    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.6, pr * 0.37, 1, '#e0f2fe', ringTilt, 0, Math.PI);
+    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 2.18, pr * 0.53, Math.max(2, s + 1), '#475569', ringTilt, 0, Math.PI, true);
+    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.86, pr * 0.44, s, '#67e8f9', ringTilt, 0, Math.PI);
+    drawPixelRing(sCtx, pxPlanet, pyPlanet, pr * 1.6, pr * 0.37, s, '#e0f2fe', ringTilt, 0, Math.PI);
   });
 
   if (staticLayer) {
@@ -877,97 +1181,92 @@ export function drawDeepSpaceStationBackdrop(
   const parScreenY = Math.max(-10, Math.min(10, camY * 0.02));
 
   // 2. Smooth Twinkling Deep-Field Pixel Stars
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 90; i++) {
     const sx = Math.round(wrapModFloat((((i * 211 + 37) % 1009) / 1009) * w - parStarX, w));
     const sy = Math.round((((i * 389 + 61) % 997) / 997) * (h * 0.8));
     const twinkle = 0.5 + 0.5 * Math.sin(t * (1.4 + (i % 5) * 0.3) + i * 1.3);
     if (twinkle < 0.25) continue;
     ctx.fillStyle = i % 6 === 0 ? '#67e8f9' : i % 5 === 0 ? '#fef08a' : '#f1f5f9';
     ctx.fillRect(sx, sy, px, px);
-    if (i % 15 === 0 && twinkle > 0.8) {
+    if (i % 14 === 0 && twinkle > 0.78) {
       ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(sx - px, sy, px * 3, px);
-      ctx.fillRect(sx, sy - px, px, px * 3);
+      ctx.fillRect(sx - px * s, sy, px * s * 3, px);
+      ctx.fillRect(sx, sy - px * s, px, px * s * 3);
     }
   }
 
-  // 3. Smoothly Cruising Pixel-Art Starcruiser Armada Sprites
-  const cruiserSprite = getOrBuildPixelSprite('space_starcruiser', 32, 11, (sCtx) => {
-    // Sleek pixel starcruiser hull
+  // 3. Sleek Pixel-Art Starcruiser Armada Sprites
+  const cruiserSprite = getOrBuildPixelSprite(`space_starcruiser_v5_s${s}`, 36 * s, 13 * s, (sCtx) => {
     sCtx.fillStyle = '#1e293b';
-    sCtx.fillRect(6, 4, 20, 4);
-    sCtx.fillRect(10, 2, 10, 2);
-    sCtx.fillRect(26, 5, 5, 2);
-    // Illuminated metallic upper hull bevel
+    sCtx.fillRect(7 * s, 5 * s, 21 * s, 4 * s);
+    sCtx.fillRect(11 * s, 2 * s, 11 * s, 3 * s);
+    sCtx.fillRect(28 * s, 6 * s, 6 * s, 2 * s);
+    // Dorsal stabilizer fin
+    sCtx.fillRect(8 * s, 3 * s, 4 * s, 2 * s);
     sCtx.fillStyle = '#64748b';
-    sCtx.fillRect(8, 4, 18, 1);
+    sCtx.fillRect(9 * s, 5 * s, 19 * s, s);
     sCtx.fillStyle = '#94a3b8';
-    sCtx.fillRect(11, 2, 8, 1);
-    // Glowing cyan bridge windows
+    sCtx.fillRect(12 * s, 2 * s, 9 * s, s);
     sCtx.fillStyle = '#67e8f9';
-    sCtx.fillRect(13, 3, 2, 1);
-    sCtx.fillRect(17, 5, 2, 1);
-    sCtx.fillRect(21, 5, 2, 1);
-    // Ion thruster plasma plume
+    sCtx.fillRect(14 * s, 3 * s, 3 * s, s);
+    sCtx.fillRect(18 * s, 6 * s, 2 * s, s);
+    sCtx.fillRect(23 * s, 6 * s, 2 * s, s);
     sCtx.fillStyle = '#0ea5e9';
-    sCtx.fillRect(1, 5, 5, 2);
+    sCtx.fillRect(s, 6 * s, 6 * s, 2 * s);
     sCtx.fillStyle = '#e0f2fe';
-    sCtx.fillRect(4, 5, 2, 2);
+    sCtx.fillRect(5 * s, 6 * s, 2 * s, 2 * s);
   });
 
   const shipSpan = w + 220;
-  for (let s = 0; s < 3; s++) {
-    const sx = wrapModFloat(s * (shipSpan / 3) + t * (16 + s * 6) - parShipX, shipSpan) - 110;
-    const sy = h * (0.22 + s * 0.18) + Math.sin(t * 0.8 + s * 2.1) * 4 - parScreenY * 0.5;
+  for (let st = 0; st < 3; st++) {
+    const sx = wrapModFloat(st * (shipSpan / 3) + t * (16 + st * 6) - parShipX, shipSpan) - 110;
+    const sy = h * (0.22 + st * 0.18) + Math.sin(t * 0.8 + st * 2.1) * 4 - parScreenY * 0.5;
     drawSpriteSmooth(ctx, cruiserSprite, sx, sy, px);
   }
 
-  // 4. Sleek Panoramic Pixel-Art Starship Observatory Upper & Lower Bridge Deck Framing
+  // 4. Observatory Upper & Lower Bridge Deck Framing
   const topArchH = Math.max(8, Math.round(ph * 0.08));
-  const topBridgeStrip = getOrBuildPixelSprite('space_bridge_top', 160, topArchH, (sCtx, sw, sh) => {
+  const topBridgeStrip = getOrBuildPixelSprite(`space_bridge_top_v5_s${s}`, 180 * s, topArchH, (sCtx, sw, sh) => {
     sCtx.fillStyle = '#090e1c';
-    sCtx.fillRect(0, 0, sw, sh - 2);
+    sCtx.fillRect(0, 0, sw, sh - 2 * s);
     sCtx.fillStyle = '#1e293b';
-    sCtx.fillRect(0, sh - 3, sw, 2);
+    sCtx.fillRect(0, sh - 3 * s, sw, 2 * s);
     sCtx.fillStyle = '#38bdf8';
-    sCtx.fillRect(0, sh - 1, sw, 1);
-    // Overhead steel rib brackets & indicator lights
-    for (let x = 16; x < sw; x += 40) {
+    sCtx.fillRect(0, sh - s, sw, s);
+    for (let x = 16 * s; x < sw; x += 45 * s) {
       sCtx.fillStyle = '#334155';
-      sCtx.fillRect(x, 0, 12, sh - 1);
+      sCtx.fillRect(x, 0, 12 * s, sh - s);
       sCtx.fillStyle = '#67e8f9';
-      sCtx.fillRect(x + 4, sh - 3, 4, 1);
+      sCtx.fillRect(x + 4 * s, sh - 3 * s, 4 * s, s);
     }
   });
   drawTiledStripSmooth(ctx, topBridgeStrip, parDeckX * 0.6, 0, w, px);
 
   const deckH = Math.max(12, Math.round(ph * 0.14));
-  const bottomBridgeStrip = getOrBuildPixelSprite('space_bridge_bottom', 160, deckH, (sCtx, sw, sh) => {
+  const bottomBridgeStrip = getOrBuildPixelSprite(`space_bridge_bottom_v5_s${s}`, 180 * s, deckH, (sCtx, sw, sh) => {
     sCtx.fillStyle = '#080c18';
     sCtx.fillRect(0, 0, sw, sh);
     sCtx.fillStyle = '#1e293b';
-    sCtx.fillRect(0, 0, sw, 3);
+    sCtx.fillRect(0, 0, sw, 3 * s);
     sCtx.fillStyle = '#38bdf8';
-    sCtx.fillRect(0, 0, sw, 1);
+    sCtx.fillRect(0, 0, sw, s);
 
-    for (let x = 12; x < sw - 30; x += 52) {
+    for (let x = 12 * s; x < sw - 30 * s; x += 56 * s) {
       sCtx.fillStyle = '#111827';
-      sCtx.fillRect(x, 4, 36, Math.max(6, sh - 5));
+      sCtx.fillRect(x, 4 * s, 38 * s, Math.max(6 * s, sh - 5 * s));
       sCtx.fillStyle = '#334155';
-      sCtx.fillRect(x, 4, 36, 1);
-      // Holographic star-chart screen
+      sCtx.fillRect(x, 4 * s, 38 * s, s);
       sCtx.fillStyle = '#042f2e';
-      sCtx.fillRect(x + 3, 6, 14, Math.max(4, sh - 8));
+      sCtx.fillRect(x + 3 * s, 6 * s, 15 * s, Math.max(4 * s, sh - 8 * s));
       sCtx.fillStyle = '#22d3ee';
-      sCtx.fillRect(x + 6, 8, 3, 2);
-      sCtx.fillRect(x + 11, 7, 2, 1);
-      // Telemetry bars
+      sCtx.fillRect(x + 6 * s, 8 * s, 3 * s, 2 * s);
+      sCtx.fillRect(x + 11 * s, 7 * s, 2 * s, s);
       sCtx.fillStyle = '#38bdf8';
-      sCtx.fillRect(x + 20, 7, 10, 1);
+      sCtx.fillRect(x + 21 * s, 7 * s, 11 * s, s);
       sCtx.fillStyle = '#a855f7';
-      sCtx.fillRect(x + 20, 9, 7, 1);
+      sCtx.fillRect(x + 21 * s, 9 * s, 8 * s, s);
       sCtx.fillStyle = '#22c55e';
-      sCtx.fillRect(x + 20, 11, 12, 1);
+      sCtx.fillRect(x + 21 * s, 11 * s, 13 * s, s);
     }
   });
   drawTiledStripSmooth(ctx, bottomBridgeStrip, parDeckX, h - deckH * px - parScreenY * 0.3, w, px);
@@ -979,10 +1278,11 @@ export function drawDeepSpaceStationBackdrop(
 // SCENERY 3: APOCALYPTIC ASTEROID RAIN (HIGH-BIT PIXEL ART + SMOOTH 60 FPS)
 // ============================================================================
 
-function getFlamingAsteroidSprite(tier: number): HTMLCanvasElement | null {
-  const sw = tier === 2 ? 32 : tier === 1 ? 22 : 14;
-  const sh = tier === 2 ? 42 : tier === 1 ? 28 : 18;
-  return getOrBuildPixelSprite(`asteroid_sprite_t${tier}`, sw, sh, (sCtx, w, h) => {
+function getFlamingAsteroidSprite(tier: number, scale = 1): HTMLCanvasElement | null {
+  const s = Math.max(1, Math.round(scale));
+  const sw = (tier === 2 ? 32 : tier === 1 ? 22 : 14) * s;
+  const sh = (tier === 2 ? 42 : tier === 1 ? 28 : 18) * s;
+  return getOrBuildPixelSprite(`asteroid_sprite_v5_t${tier}_s${s}`, sw, sh, (sCtx, w, h) => {
     const headX = Math.round(w * 0.68);
     const headY = Math.round(h * 0.76);
     const tailX = Math.round(w * 0.14);
@@ -990,10 +1290,8 @@ function getFlamingAsteroidSprite(tier: number): HTMLCanvasElement | null {
     const midX = Math.round((headX + tailX) * 0.52);
     const midY = Math.round((headY + tailY) * 0.52);
 
-    // Dithered crimson-orange outer wake
-    drawPixelLine(sCtx, tailX, tailY, midX, midY, '#991b1b', tier + 1, true);
-    drawPixelLine(sCtx, midX, midY, headX, headY, '#ea580c', tier * 2 + 2);
-    // Bright amber-yellow inner plasma core trail
+    drawPixelLine(sCtx, tailX, tailY, midX, midY, '#991b1b', (tier + 1) * s, true);
+    drawPixelLine(sCtx, midX, midY, headX, headY, '#ea580c', (tier * 2 + 2) * s);
     drawPixelLine(
       sCtx,
       Math.round(headX - (headX - tailX) * 0.55),
@@ -1001,7 +1299,7 @@ function getFlamingAsteroidSprite(tier: number): HTMLCanvasElement | null {
       headX,
       headY,
       '#f97316',
-      tier + 2
+      (tier + 2) * s
     );
     drawPixelLine(
       sCtx,
@@ -1010,19 +1308,16 @@ function getFlamingAsteroidSprite(tier: number): HTMLCanvasElement | null {
       headX,
       headY,
       '#fde047',
-      Math.max(1, tier)
+      Math.max(1, tier * s)
     );
 
-    const rockR = tier === 2 ? 5 : tier === 1 ? 3 : 2;
-    // Glowing plasma sheath around asteroid head
-    drawPixelDisc(sCtx, headX, headY, rockR + 2, '#f97316', true);
-    // Charred rocky asteroid core
-    drawPixelDisc(sCtx, headX - 1, headY - 1, rockR, '#451a03');
-    drawPixelDisc(sCtx, headX - 1, headY - 1, Math.max(1, rockR - 1), '#78350f');
-    // Incandescent white-hot leading edge
-    drawPixelDisc(sCtx, headX + 1, headY + 1, Math.max(1, Math.round(rockR * 0.65)), '#fef08a');
+    const rockR = (tier === 2 ? 5 : tier === 1 ? 3 : 2) * s;
+    drawPixelDisc(sCtx, headX, headY, rockR + 2 * s, '#f97316', true);
+    drawPixelDisc(sCtx, headX - s, headY - s, rockR, '#451a03');
+    drawPixelDisc(sCtx, headX - s, headY - s, Math.max(1, rockR - s), '#78350f');
+    drawPixelDisc(sCtx, headX + s, headY + s, Math.max(1, Math.round(rockR * 0.65)), '#fef08a');
     sCtx.fillStyle = '#ffffff';
-    sCtx.fillRect(headX + 1, headY + 1, Math.max(1, tier), Math.max(1, tier));
+    sCtx.fillRect(headX + s, headY + s, Math.max(1, tier * s), Math.max(1, tier * s));
   });
 }
 
@@ -1036,6 +1331,7 @@ export function drawApocalypticAsteroidRainBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -1043,25 +1339,15 @@ export function drawApocalypticAsteroidRainBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // 1. High-Bit Cached Inferno Sky Bands
-  const staticLayer = getOrBuildStaticLayer('scenery_asteroid_rain_hi', 'v4', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('scenery_asteroid_rain_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      [
-        '#0c0205',
-        '#1a0508',
-        '#2e080b',
-        '#4c0d0e',
-        '#731411',
-        '#9e2113',
-        '#c73b14',
-        '#ea580c',
-        '#f59e0b',
-      ],
-      10
+      ['#0c0205', '#1a0508', '#2e080b', '#4c0d0e', '#731411', '#9e2113', '#c73b14', '#ea580c', '#f59e0b'],
+      14
     );
+    drawHorizonMistBand(sCtx, sw, Math.round(sh * 0.54), Math.max(8, Math.round(sh * 0.14)), '#ea580c');
   });
 
   if (staticLayer) {
@@ -1072,64 +1358,63 @@ export function drawApocalypticAsteroidRainBackdrop(
   const parMidScreenX = camX * 0.075;
   const parScreenY = Math.max(-12, Math.min(12, camY * 0.02));
 
-  // 2. Smoothly Drifting Dark Volcanic Ash Cloud Sprites
+  // 2. Sculpted Volcanic Ash Cloud Sprites
   const ashSpan = w + 180;
   for (let c = 0; c < 6; c++) {
-    const ashSprite = getPixelCloudSprite(c, '#7f1d1d', '#450a0a', '#230608', '#110204');
+    const ashSprite = getPixelCloudSprite(c, '#7f1d1d', '#450a0a', '#230608', '#110204', s);
     const cx = wrapModFloat(c * (ashSpan / 6) + t * (16 + (c % 3) * 4) - parFarScreenX * 0.5, ashSpan) - 90;
-    const cy = h * (0.1 + (c % 3) * 0.1);
+    const cy = h * (0.08 + (c % 3) * 0.095);
     drawSpriteSmooth(ctx, ashSprite, cx, cy, px);
   }
 
-  // 3. Far Parallax Volcanic Mountain Range Strip
-  const farH = Math.max(16, Math.round(ph * 0.42));
-  const farVolcanoStrip = getOrBuildPixelSprite('volcano_far_strip', 240, farH, (sCtx, _sw, sh) => {
-    drawPixelMountainPeak(sCtx, 48, 8, sh, 48, 50, '#450a0a', '#310707', '#1f0404', '#dc2626', 0);
-    drawPixelMountainPeak(sCtx, 132, 3, sh, 54, 54, '#520c0c', '#380808', '#220505', '#ef4444', 0);
-    drawPixelMountainPeak(sCtx, 204, 12, sh, 40, 38, '#450a0a', '#310707', '#1f0404', '#dc2626', 0);
-    // Glowing volcanic caldera vents
+  // 3. Far Parallax Volcanic Caldera Mountain Strip
+  const farH = Math.max(22, Math.round(ph * 0.44));
+  const farVolcanoStrip = getOrBuildPixelSprite(`volcano_far_strip_v5_s${s}`, 240 * s, farH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.2, sh * 0.12, sh, sw * 0.22, sw * 0.22, '#450a0a', '#310707', '#1f0404', '#dc2626', 0, 31);
+    drawPixelMountainPeak(sCtx, sw * 0.55, sh * 0.05, sh, sw * 0.24, sw * 0.24, '#520c0c', '#380808', '#220505', '#ef4444', 0, 32);
+    drawPixelMountainPeak(sCtx, sw * 0.86, sh * 0.18, sh, sw * 0.18, sw * 0.18, '#450a0a', '#310707', '#1f0404', '#dc2626', 0, 33);
     sCtx.fillStyle = '#f97316';
-    sCtx.fillRect(46, 8, 5, 3);
-    sCtx.fillRect(129, 3, 7, 3);
+    sCtx.fillRect(Math.round(sw * 0.2) - 3 * s, Math.round(sh * 0.12), 6 * s, 3 * s);
+    sCtx.fillRect(Math.round(sw * 0.55) - 4 * s, Math.round(sh * 0.05), 8 * s, 3 * s);
     sCtx.fillStyle = '#fef08a';
-    sCtx.fillRect(48, 8, 2, 2);
-    sCtx.fillRect(131, 3, 3, 2);
+    sCtx.fillRect(Math.round(sw * 0.2) - s, Math.round(sh * 0.12), 3 * s, 2 * s);
+    sCtx.fillRect(Math.round(sw * 0.55) - 2 * s, Math.round(sh * 0.05), 4 * s, 2 * s);
   });
-  drawTiledStripSmooth(ctx, farVolcanoStrip, parFarScreenX, h * 0.59 - parScreenY * 0.5, w, px);
+  drawTiledStripSmooth(ctx, farVolcanoStrip, parFarScreenX, h * 0.57 - parScreenY * 0.5, w, px);
 
-  // 4. Smooth 60 FPS Pixel-Art Flaming Asteroid Shower
+  // 4. Flaming Asteroid Shower
   const spanW = w + h * 0.8;
   const spanH = h + 160;
   for (let m = 0; m < 15; m++) {
-    const tier = m % 3; // 0 = far, 1 = mid, 2 = close
+    const tier = m % 3;
     const speed = 0.2 + tier * 0.1 + (m % 4) * 0.03;
     const phase = (t * speed + ((m * 0.371) % 1)) % 1;
     const startX = (((m * 173 + 41) % 997) / 997) * spanW - h * 0.25;
     const mx = startX + phase * (h * 0.55);
     const my = -100 + phase * spanH;
-    const sprite = getFlamingAsteroidSprite(tier);
+    const sprite = getFlamingAsteroidSprite(tier, s);
     drawSpriteSmooth(ctx, sprite, mx, my, px);
   }
 
-  // 5. Midground Parallax Jagged Charred Ridge & Stepped Magma Fissures Strip
-  const midH = Math.max(14, Math.round(ph * 0.3));
-  const midVolcanoStrip = getOrBuildPixelSprite('volcano_mid_strip', 200, midH, (sCtx, _sw, sh) => {
-    const peaks = [34, 102, 168];
+  // 5. Midground Jagged Basalt & Magma Fissure Ridge Strip
+  const midH = Math.max(18, Math.round(ph * 0.32));
+  const midVolcanoStrip = getOrBuildPixelSprite(`volcano_mid_strip_v5_s${s}`, 220 * s, midH, (sCtx, sw, sh) => {
+    const peaks = [sw * 0.17, sw * 0.5, sw * 0.84];
     for (let i = 0; i < peaks.length; i++) {
       const px0 = peaks[i];
-      const py0 = 4 + (i % 2) * 5;
-      drawPixelMountainPeak(sCtx, px0, py0, sh, 38, 38, '#240606', '#180404', '#0f0202', '#ea580c', 0);
-      for (let cy = py0 + 3; cy < sh; cy += 2) {
-        const offset = Math.round(Math.sin(cy * 0.4 + i) * 2);
-        sCtx.fillStyle = cy % 4 === 0 ? '#fde047' : '#ea580c';
-        sCtx.fillRect(px0 + offset, cy, 2, 2);
+      const py0 = Math.round(sh * (0.08 + (i % 2) * 0.1));
+      drawPixelMountainPeak(sCtx, px0, py0, sh, sw * 0.2, sw * 0.2, '#240606', '#180404', '#0f0202', '#ea580c', 0, 34 + i);
+      for (let cy = py0 + 3 * s; cy < sh; cy += 2 * s) {
+        const offset = Math.round(Math.sin(cy * 0.32 + i) * 3 * s);
+        sCtx.fillStyle = cy % (4 * s) === 0 ? '#fde047' : '#ea580c';
+        sCtx.fillRect(Math.round(px0 + offset), cy, 2 * s, 2 * s);
       }
     }
   });
-  drawTiledStripSmooth(ctx, midVolcanoStrip, parMidScreenX, h * 0.71 - parScreenY, w, px);
+  drawTiledStripSmooth(ctx, midVolcanoStrip, parMidScreenX, h * 0.69 - parScreenY, w, px);
 
-  // 6. Smooth 60 FPS Rising Fire Embers
-  for (let e = 0; e < 28; e++) {
+  // 6. Rising Fire Embers
+  for (let e = 0; e < 32; e++) {
     const ep = (t * (0.18 + (e % 5) * 0.045) + e * 0.19) % 1;
     const ex = wrapModFloat(
       (((e * 197 + 29) % 991) / 991) * w + Math.sin(t * 2.2 + e) * 14 - parMidScreenX,
@@ -1137,7 +1422,7 @@ export function drawApocalypticAsteroidRainBackdrop(
     );
     const ey = h - ep * (h * 0.62);
     ctx.fillStyle = e % 3 === 0 ? '#fef08a' : e % 2 === 0 ? '#f97316' : '#ef4444';
-    ctx.fillRect(Math.round(ex), Math.round(ey), px, px);
+    ctx.fillRect(Math.round(ex), Math.round(ey), px * (e % 4 === 0 ? s : 1), px * (e % 4 === 0 ? s : 1));
   }
 
   ctx.restore();
@@ -1157,6 +1442,7 @@ export function drawEventHorizonBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -1164,15 +1450,16 @@ export function drawEventHorizonBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // 1. High-Bit Cached Relativistic Void Sky Bands
-  const staticLayer = getOrBuildStaticLayer('scenery_event_horizon_hi', 'v4', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('scenery_event_horizon_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      ['#020107', '#04010d', '#070216', '#0c0421', '#12062e', '#170838', '#0e0424', '#060212'],
-      10
+      ['#020107', '#04010d', '#070216', '#0c0421', '#12062e', '#170838', '#0e0424', '#050110'],
+      14
     );
+    drawPixelDisc(sCtx, sw * 0.2, sh * 0.26, Math.round(sh * 0.22), '#17083b', true);
+    drawPixelDisc(sCtx, sw * 0.82, sh * 0.68, Math.round(sh * 0.24), '#1a0936', true);
   });
 
   if (staticLayer) {
@@ -1184,50 +1471,48 @@ export function drawEventHorizonBackdrop(
   const parScreenY = Math.max(-10, Math.min(10, camY * 0.02));
 
   const bhScreenX = w * 0.53 - parBhX;
-  const bhScreenY = h * 0.41 + Math.sin(t * 0.55) * 4 - parScreenY * 0.5;
-  const bhR = Math.max(16, Math.round(Math.min(pw, ph) * 0.145));
+  const bhScreenY = h * 0.42 + Math.sin(t * 0.55) * 4 - parScreenY * 0.5;
+  const bhR = Math.max(16, Math.round(Math.min(pw, ph) * 0.15));
 
-  // 2. Cached High-Bit Pixel-Art Gargantuan Black Hole & Gravitational Lensing Sprite
-  const bhSpriteW = Math.round(bhR * 7.2);
-  const bhSpriteH = Math.round(bhR * 3.4);
-  const bhSprite = getOrBuildPixelSprite(`event_horizon_bh_${bhR}`, bhSpriteW, bhSpriteH, (sCtx, sw, sh) => {
+  const bhSpriteW = Math.round(bhR * 7.4);
+  const bhSpriteH = Math.round(bhR * 3.5);
+  const bhSprite = getOrBuildPixelSprite(`event_horizon_bh_v5_${bhR}_s${s}`, bhSpriteW, bhSpriteH, (sCtx, sw, sh) => {
     const cx = Math.round(sw * 0.5);
     const cy = Math.round(sh * 0.5);
     const diskTilt = -0.19;
 
-    // Outer dithered gravitational corona
-    drawPixelDisc(sCtx, cx, cy, Math.round(bhR * 1.65), '#2e1065', true);
-    drawPixelDisc(sCtx, cx, cy, Math.round(bhR * 1.38), '#4c1d95', true);
+    drawPixelDisc(sCtx, cx, cy, Math.round(bhR * 1.72), '#2e1065', true);
+    drawPixelDisc(sCtx, cx, cy, Math.round(bhR * 1.42), '#4c1d95', true);
 
-    // Upper gravitationally lensed Einstein arch
-    drawPixelRing(sCtx, cx, cy - Math.round(bhR * 0.08), bhR * 1.44, bhR * 1.22, 3, '#9333ea', diskTilt, Math.PI, Math.PI * 2, true);
-    drawPixelRing(sCtx, cx, cy - Math.round(bhR * 0.06), bhR * 1.28, bhR * 1.13, 3, '#ea580c', diskTilt, Math.PI, Math.PI * 2);
-    drawPixelRing(sCtx, cx, cy - Math.round(bhR * 0.04), bhR * 1.15, bhR * 1.06, 2, '#fef08a', diskTilt, Math.PI, Math.PI * 2);
+    // Upper Einstein gravitational lensing arch (brighter on approaching left limb)
+    drawPixelRing(sCtx, cx, cy - Math.round(bhR * 0.08), bhR * 1.46, bhR * 1.24, Math.max(2, s + 1), '#9333ea', diskTilt, Math.PI, Math.PI * 2, true);
+    drawPixelRing(sCtx, cx, cy - Math.round(bhR * 0.06), bhR * 1.3, bhR * 1.14, Math.max(2, s + 1), '#ea580c', diskTilt, Math.PI, Math.PI * 2);
+    drawPixelRing(sCtx, cx, cy - Math.round(bhR * 0.04), bhR * 1.16, bhR * 1.06, Math.max(1, s), '#fef08a', diskTilt, Math.PI, Math.PI * 2);
 
     // Lower mirror lensed arch
-    drawPixelRing(sCtx, cx, cy + Math.round(bhR * 0.08), bhR * 1.34, bhR * 1.15, 2, '#7e22ce', diskTilt, 0, Math.PI, true);
-    drawPixelRing(sCtx, cx, cy + Math.round(bhR * 0.06), bhR * 1.21, bhR * 1.08, 2, '#f97316', diskTilt, 0, Math.PI);
-    drawPixelRing(sCtx, cx, cy + Math.round(bhR * 0.04), bhR * 1.11, bhR * 1.03, 1, '#fde047', diskTilt, 0, Math.PI);
+    drawPixelRing(sCtx, cx, cy + Math.round(bhR * 0.08), bhR * 1.36, bhR * 1.16, s + 1, '#7e22ce', diskTilt, 0, Math.PI, true);
+    drawPixelRing(sCtx, cx, cy + Math.round(bhR * 0.06), bhR * 1.22, bhR * 1.08, s + 1, '#f97316', diskTilt, 0, Math.PI);
+    drawPixelRing(sCtx, cx, cy + Math.round(bhR * 0.04), bhR * 1.11, bhR * 1.03, s, '#fde047', diskTilt, 0, Math.PI);
 
-    // Rear equatorial accretion ring half
-    drawPixelRing(sCtx, cx, cy, bhR * 3.15, bhR * 0.44, 3, '#9a3412', diskTilt, Math.PI, Math.PI * 2);
-    drawPixelRing(sCtx, cx, cy, bhR * 2.75, bhR * 0.36, 2, '#fb923c', diskTilt, Math.PI, Math.PI * 2);
+    // Rear accretion disk half
+    drawPixelRing(sCtx, cx, cy, bhR * 3.25, bhR * 0.46, s + 1, '#9a3412', diskTilt, Math.PI, Math.PI * 2, true);
+    drawPixelRing(sCtx, cx, cy, bhR * 2.8, bhR * 0.37, s, '#fb923c', diskTilt, Math.PI, Math.PI * 2);
 
-    // Pure Black Singularity Core & Razor-Sharp Photon Sphere Ring
+    // Singularity & crisp photon sphere ring
     drawPixelDisc(sCtx, cx, cy, bhR, '#000000');
-    drawPixelRing(sCtx, cx, cy, bhR + 1, bhR + 1, 1, '#fef9c3', 0, 0, Math.PI * 2);
+    drawPixelRing(sCtx, cx, cy, bhR + s, bhR + s, s, '#fef9c3', 0, 0, Math.PI * 2);
 
-    // Foreground Relativistic Accretion Disk (passes cleanly in front of black hole shadow)
-    drawPixelRing(sCtx, cx, cy, bhR * 3.4, bhR * 0.48, 4, '#7e22ce', diskTilt, 0, Math.PI, true);
-    drawPixelRing(sCtx, cx, cy, bhR * 3.1, bhR * 0.42, 4, '#ea580c', diskTilt, 0, Math.PI);
-    drawPixelRing(sCtx, cx, cy, bhR * 2.82, bhR * 0.37, 3, '#fb923c', diskTilt, Math.PI * 0.32, Math.PI * 0.98);
-    drawPixelRing(sCtx, cx, cy, bhR * 2.5, bhR * 0.31, 2, '#fef08a', diskTilt, 0.04, Math.PI - 0.04);
-    drawPixelRing(sCtx, cx, cy, bhR * 2.28, bhR * 0.28, 1, '#ffffff', diskTilt, Math.PI * 0.45, Math.PI * 0.95);
+    // Foreground Doppler-brightened accretion disk
+    drawPixelRing(sCtx, cx, cy, bhR * 3.45, bhR * 0.49, s + 2, '#7e22ce', diskTilt, 0, Math.PI, true);
+    drawPixelRing(sCtx, cx, cy, bhR * 3.12, bhR * 0.42, s + 2, '#ea580c', diskTilt, 0, Math.PI);
+    drawPixelRing(sCtx, cx, cy, bhR * 2.82, bhR * 0.37, s + 1, '#fb923c', diskTilt, Math.PI * 0.25, Math.PI * 0.98);
+    drawPixelRing(sCtx, cx, cy, bhR * 2.5, bhR * 0.31, s, '#fef08a', diskTilt, 0.04, Math.PI - 0.04);
+    drawPixelRing(sCtx, cx, cy, bhR * 2.28, bhR * 0.28, s, '#ffffff', diskTilt, Math.PI * 0.45, Math.PI * 0.95);
   });
 
-  // 3. Gravitationally Lensed Background Starfield
+  // Lensed background stars
   const bhScreenR = bhR * px;
-  for (let i = 0; i < 84; i++) {
+  for (let i = 0; i < 96; i++) {
     const sx = Math.round(wrapModFloat((((i * 233 + 17) % 1009) / 1009) * w - parStarX, w));
     const sy = Math.round((((i * 397 + 53) % 997) / 997) * h);
     const dx = sx - bhScreenX;
@@ -1235,10 +1520,10 @@ export function drawEventHorizonBackdrop(
     const dist = Math.hypot(dx, dy);
     if (dist < bhScreenR * 1.18) continue;
 
-    if (dist < bhScreenR * 2.35) {
+    if (dist < bhScreenR * 2.45) {
       const angle = Math.atan2(dy, dx);
-      const tx = Math.round(-Math.sin(angle)) * px;
-      const ty = Math.round(Math.cos(angle)) * px;
+      const tx = Math.round(-Math.sin(angle) * s) * px;
+      const ty = Math.round(Math.cos(angle) * s) * px;
       ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#d8b4fe';
       ctx.fillRect(sx, sy, px, px);
       ctx.fillRect(sx + tx, sy + ty, px, px);
@@ -1248,7 +1533,6 @@ export function drawEventHorizonBackdrop(
     }
   }
 
-  // Stamp high-bit Black Hole sprite at smooth 60 FPS position
   drawSpriteSmooth(
     ctx,
     bhSprite,
@@ -1257,12 +1541,12 @@ export function drawEventHorizonBackdrop(
     px
   );
 
-  // 4. Smooth 60 FPS Orbiting Accretion Plasma Knots
+  // Orbiting plasma knots
   const diskTilt = -0.19;
   const cosT = Math.cos(diskTilt);
   const sinT = Math.sin(diskTilt);
-  for (let k = 0; k < 14; k++) {
-    const orbitPhase = (t * (0.35 + (k % 3) * 0.08) + k * 0.45) % Math.PI;
+  for (let k = 0; k < 16; k++) {
+    const orbitPhase = (t * (0.35 + (k % 3) * 0.08) + k * 0.41) % Math.PI;
     const rx = bhScreenR * (1.55 + (k % 4) * 0.4);
     const ry = rx * 0.135;
     const lx = Math.cos(orbitPhase) * rx;
@@ -1270,7 +1554,7 @@ export function drawEventHorizonBackdrop(
     const kx = Math.round(bhScreenX + lx * cosT - ly * sinT);
     const ky = Math.round(bhScreenY + lx * sinT + ly * cosT);
     ctx.fillStyle = orbitPhase > Math.PI * 0.5 ? '#fffbeb' : '#fb923c';
-    ctx.fillRect(kx, ky, px * 2, px);
+    ctx.fillRect(kx, ky, px * 2 * s, px * s);
   }
 
   ctx.restore();
@@ -1337,6 +1621,7 @@ export function drawAbyssalTrenchBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -1346,47 +1631,28 @@ export function drawAbyssalTrenchBackdrop(
 
   const lakeY = Math.round(ph * 0.8);
 
-  // 1. High-Bit Cached Amethyst Geode Cavern Sky & Shimmering Mirror Lake Base
-  const staticLayer = getOrBuildStaticLayer('scenery_crystal_geode_hi', 'v4', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('scenery_crystal_geode_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     const sLakeY = Math.round(sh * 0.8);
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
       ['#080314', '#110626', '#1b0b3b', '#281154', '#381770', '#4c1d8f', '#6222a8', '#7928bd'],
-      10,
+      14,
       sLakeY
     );
 
-    // Dithered glowing subterranean crystal auras in upper cavern
     drawPixelDisc(sCtx, sw * 0.25, sh * 0.42, Math.round(Math.min(sw, sh) * 0.24), '#4c1d95', true);
     drawPixelDisc(sCtx, sw * 0.72, sh * 0.38, Math.round(Math.min(sw, sh) * 0.26), '#701a75', true);
+    drawHorizonMistBand(sCtx, sw, Math.max(0, sLakeY - Math.round(sh * 0.08)), Math.round(sh * 0.08), '#9333ea');
 
-    // Subterranean Mirror Lake below sLakeY
-    drawDitheredSkyBands(
-      sCtx,
-      sw,
-      sh - sLakeY,
-      ['#3b0764', '#2e1065', '#1e1b4b', '#0f0724'],
-      4
-    );
-    // Re-stamp upper cavern above sLakeY
-    drawDitheredSkyBands(
-      sCtx,
-      sw,
-      sh,
-      ['#080314', '#110626', '#1b0b3b', '#281154', '#381770', '#4c1d8f', '#6222a8', '#7928bd'],
-      10,
-      sLakeY
-    );
     sCtx.fillStyle = '#190836';
     sCtx.fillRect(0, sLakeY, sw, sh - sLakeY);
-    // Mirror lake surface shore gleam line
     sCtx.fillStyle = '#e879f9';
-    sCtx.fillRect(0, sLakeY, sw, 1);
+    sCtx.fillRect(0, sLakeY, sw, s);
     sCtx.fillStyle = '#67e8f9';
-    for (let x = 0; x < sw; x += 4) {
-      sCtx.fillRect(x, sLakeY + 1, 2, 1);
+    for (let x = 0; x < sw; x += 4 * s) {
+      sCtx.fillRect(x, sLakeY + s, 2 * s, s);
     }
   });
 
@@ -1399,107 +1665,108 @@ export function drawAbyssalTrenchBackdrop(
   const parCeilingScreenX = camX * 0.055;
   const parScreenY = Math.max(-10, Math.min(10, camY * 0.02));
 
-  // 2. Far Parallax Cavern Rock Walls & Distant Amethyst Crystal Clusters Strip
-  const farH = Math.max(20, Math.round(ph * 0.48));
-  const farGeodeStrip = getOrBuildPixelSprite('geode_far_strip', 240, farH, (sCtx, _sw, sh) => {
-    drawPixelMountainPeak(sCtx, 42, 12, sh, 45, 45, '#2e1065', '#220b4d', '#150633', '#7e22ce', 0);
-    drawPixelMountainPeak(sCtx, 124, 6, sh, 54, 52, '#3b0764', '#290547', '#19032e', '#9333ea', 0);
-    drawPixelMountainPeak(sCtx, 202, 14, sh, 42, 42, '#2e1065', '#220b4d', '#150633', '#7e22ce', 0);
+  // 2. Far Parallax Cavern Rock Walls & Distant Amethyst Crystal Clusters
+  const farH = Math.max(22, Math.round(ph * 0.48));
+  const farGeodeStrip = getOrBuildPixelSprite(`geode_far_strip_v5_s${s}`, 260 * s, farH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.16, sh, sw * 0.2, sw * 0.2, '#2e1065', '#220b4d', '#150633', '#7e22ce', 0, 41);
+    drawPixelMountainPeak(sCtx, sw * 0.52, sh * 0.08, sh, sw * 0.23, sw * 0.23, '#3b0764', '#290547', '#19032e', '#9333ea', 0, 42);
+    drawPixelMountainPeak(sCtx, sw * 0.84, sh * 0.18, sh, sw * 0.18, sw * 0.18, '#2e1065', '#220b4d', '#150633', '#7e22ce', 0, 43);
 
     const farAmethyst = { dark: '#581c87', mid: '#7e22ce', bright: '#a855f7', rim: '#e9d5ff' };
-    drawPixelCrystalSpire(sCtx, 78, sh, 10, Math.round(sh * 0.72), -5, farAmethyst);
-    drawPixelCrystalSpire(sCtx, 88, sh, 8, Math.round(sh * 0.55), 4, farAmethyst);
-    drawPixelCrystalSpire(sCtx, 166, sh, 11, Math.round(sh * 0.76), 6, farAmethyst);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.32), sh, 10 * s, Math.round(sh * 0.72), -5 * s, farAmethyst);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.36), sh, 8 * s, Math.round(sh * 0.55), 4 * s, farAmethyst);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.68), sh, 11 * s, Math.round(sh * 0.76), 6 * s, farAmethyst);
   });
   drawTiledStripSmooth(ctx, farGeodeStrip, parFarScreenX, lakeY * px - farH * px - parScreenY * 0.4, w, px);
 
-  // 3. Midground Parallax Colossal Amethyst, Rose-Quartz & Cyan-Beryl Crystal Spires Strip
-  const midH = Math.max(24, Math.round(ph * 0.54));
-  const midGeodeStrip = getOrBuildPixelSprite('geode_mid_strip', 260, midH, (sCtx, _sw, sh) => {
+  // 3. Midground Colossal Geode Spires & Basal Crystal Shards
+  const midH = Math.max(26, Math.round(ph * 0.54));
+  const midGeodeStrip = getOrBuildPixelSprite(`geode_mid_strip_v5_s${s}`, 270 * s, midH, (sCtx, sw, sh) => {
     const amethystPal = { dark: '#6b21a8', mid: '#a21caf', bright: '#d946ef', rim: '#fae8ff' };
     const rosePal = { dark: '#9f1239', mid: '#e11d48', bright: '#fb7185', rim: '#ffe4e6' };
     const berylPal = { dark: '#155e75', mid: '#0891b2', bright: '#22d3ee', rim: '#ecfeff' };
 
-    // Dark cavern rock plinths
-    drawPixelMountainPeak(sCtx, 46, Math.round(sh * 0.58), sh, 38, 38, '#1e0b38', '#150729', '#0c031a');
-    drawPixelMountainPeak(sCtx, 134, Math.round(sh * 0.52), sh, 44, 44, '#1e0b38', '#150729', '#0c031a');
-    drawPixelMountainPeak(sCtx, 218, Math.round(sh * 0.56), sh, 36, 36, '#1e0b38', '#150729', '#0c031a');
+    drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.56, sh, sw * 0.16, sw * 0.16, '#1e0b38', '#150729', '#0c031a', undefined, 0, 44);
+    drawPixelMountainPeak(sCtx, sw * 0.51, sh * 0.5, sh, sw * 0.18, sw * 0.18, '#1e0b38', '#150729', '#0c031a', undefined, 0, 45);
+    drawPixelMountainPeak(sCtx, sw * 0.84, sh * 0.54, sh, sw * 0.16, sw * 0.16, '#1e0b38', '#150729', '#0c031a', undefined, 0, 46);
 
-    // Cluster 1: Giant Amethyst Cathedral Spires
-    drawPixelCrystalSpire(sCtx, 36, sh, 10, Math.round(sh * 0.64), -8, amethystPal);
-    drawPixelCrystalSpire(sCtx, 46, sh, 14, Math.round(sh * 0.92), -2, amethystPal);
-    drawPixelCrystalSpire(sCtx, 58, sh, 9, Math.round(sh * 0.58), 7, amethystPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.14), sh, 10 * s, Math.round(sh * 0.64), -8 * s, amethystPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.18), sh, 14 * s, Math.round(sh * 0.92), -2 * s, amethystPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.22), sh, 9 * s, Math.round(sh * 0.58), 7 * s, amethystPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.25), sh, 6 * s, Math.round(sh * 0.34), 5 * s, rosePal);
 
-    // Cluster 2: Cyan-Beryl & Rose-Quartz Twin Geode Cluster
-    drawPixelCrystalSpire(sCtx, 122, sh, 11, Math.round(sh * 0.74), -7, berylPal);
-    drawPixelCrystalSpire(sCtx, 134, sh, 15, Math.round(sh * 0.95), 3, rosePal);
-    drawPixelCrystalSpire(sCtx, 147, sh, 10, Math.round(sh * 0.62), 9, berylPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.47), sh, 11 * s, Math.round(sh * 0.74), -7 * s, berylPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.51), sh, 15 * s, Math.round(sh * 0.95), 3 * s, rosePal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.56), sh, 10 * s, Math.round(sh * 0.62), 9 * s, berylPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.42), sh, 6 * s, Math.round(sh * 0.32), -4 * s, amethystPal);
 
-    // Cluster 3: Rose-Quartz & Amethyst Spire Formation
-    drawPixelCrystalSpire(sCtx, 210, sh, 13, Math.round(sh * 0.84), -5, amethystPal);
-    drawPixelCrystalSpire(sCtx, 222, sh, 10, Math.round(sh * 0.66), 6, rosePal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.8), sh, 13 * s, Math.round(sh * 0.84), -5 * s, amethystPal);
+    drawPixelCrystalSpire(sCtx, Math.round(sw * 0.85), sh, 10 * s, Math.round(sh * 0.66), 6 * s, rosePal);
   });
   drawTiledStripSmooth(ctx, midGeodeStrip, parMidScreenX, lakeY * px - midH * px - parScreenY * 0.7, w, px);
 
-  // 4. Upper Cavern Ceiling Stalactite & Hanging Crystal Arch Strip
-  const ceilH = Math.max(12, Math.round(ph * 0.2));
-  const ceilingStrip = getOrBuildPixelSprite('geode_ceiling_strip', 200, ceilH, (sCtx, sw, sh) => {
+  // 4. Organic Craggy Cavern Ceiling Stalactites & Hanging Crystals
+  const ceilH = Math.max(14, Math.round(ph * 0.21));
+  const ceilingStrip = getOrBuildPixelSprite(`geode_ceiling_strip_v5_s${s}`, 220 * s, ceilH, (sCtx, sw, sh) => {
     sCtx.fillStyle = '#080212';
-    sCtx.fillRect(0, 0, sw, 4);
+    sCtx.fillRect(0, 0, sw, Math.max(4, 3 * s));
     const stalactites = [
-      { x: 22, w: 14, h: sh - 2, col: '#c026d3', hi: '#f0abfc' },
-      { x: 64, w: 10, h: Math.round(sh * 0.7), col: '#0891b2', hi: '#67e8f9' },
-      { x: 112, w: 16, h: sh - 1, col: '#9333ea', hi: '#e879f9' },
-      { x: 162, w: 12, h: Math.round(sh * 0.78), col: '#e11d48', hi: '#fda4af' },
+      { x: sw * 0.12, w: 14 * s, h: Math.round(sh * 0.92), col: '#c026d3', hi: '#f0abfc' },
+      { x: sw * 0.28, w: 9 * s, h: Math.round(sh * 0.58), col: '#31105e', hi: '#7e22ce' },
+      { x: sw * 0.42, w: 11 * s, h: Math.round(sh * 0.72), col: '#0891b2', hi: '#67e8f9' },
+      { x: sw * 0.62, w: 16 * s, h: Math.round(sh * 0.96), col: '#9333ea', hi: '#e879f9' },
+      { x: sw * 0.79, w: 10 * s, h: Math.round(sh * 0.62), col: '#31105e', hi: '#7e22ce' },
+      { x: sw * 0.91, w: 12 * s, h: Math.round(sh * 0.8), col: '#e11d48', hi: '#fda4af' },
     ];
     for (const st of stalactites) {
       for (let r = 0; r < st.h; r++) {
-        const curW = Math.max(1, Math.round((1 - r / st.h) * st.w));
-        const x0 = st.x - Math.floor(curW * 0.5);
-        sCtx.fillStyle = r < 4 ? '#150729' : st.col;
+        const crag = Math.sin(r * 0.45) * s * 0.6;
+        const curW = Math.max(1, Math.round((1 - r / st.h) * st.w + crag));
+        const x0 = Math.round(st.x - curW * 0.5);
+        sCtx.fillStyle = r < 4 * s ? '#150729' : st.col;
         sCtx.fillRect(x0, r, curW, 1);
-        if (r >= 4) {
+        if (r >= 4 * s) {
           sCtx.fillStyle = st.hi;
-          sCtx.fillRect(x0, r, 1, 1);
+          sCtx.fillRect(x0, r, Math.max(1, Math.round(s * 0.8)), 1);
         }
       }
     }
   });
   drawTiledStripSmooth(ctx, ceilingStrip, parCeilingScreenX, 0, w, px);
 
-  // 5. Shimmering Animated Crystal Reflections on Subterranean Mirror Lake
+  // 5. Shimmering Reflections on Subterranean Mirror Lake
   const lakeScreenY = lakeY * px;
   const lakeScreenH = h - lakeScreenY;
   if (lakeScreenH > 0) {
-    for (let r = 1; r < 10; r++) {
-      const ry = lakeScreenY + Math.round((r / 10) * lakeScreenH);
+    for (let r = 1; r < 11; r++) {
+      const ry = lakeScreenY + Math.round((r / 11) * lakeScreenH);
       const waveShift = Math.sin(t * 2.2 + r * 0.9) * 10;
-      const barW = Math.max(px * 4, Math.round((24 - r * 1.5) * px));
+      const barW = Math.max(px * 4 * s, Math.round((22 - r * 1.4) * px * s));
       for (let c = 0; c < 6; c++) {
         const rx = wrapModFloat(c * (w / 5) + waveShift - parMidScreenX, w + barW) - barW * 0.5;
         ctx.fillStyle = c % 3 === 0 ? '#d946ef' : c % 3 === 1 ? '#38bdf8' : '#fb7185';
-        ctx.fillRect(Math.round(rx), ry, barW, px);
+        ctx.fillRect(Math.round(rx), ry, barW, px * s);
       }
     }
   }
 
-  // 6. Smooth 60 FPS Drifting Crystal Firefly Wisps
-  const wispSpritePink = getOrBuildPixelSprite('crystal_wisp_pink', 5, 5, (sCtx) => {
+  // 6. Drifting Crystal Firefly Wisps
+  const wispSpritePink = getOrBuildPixelSprite(`crystal_wisp_pink_v5_s${s}`, 5 * s, 5 * s, (sCtx) => {
     sCtx.fillStyle = '#d946ef';
-    sCtx.fillRect(1, 0, 3, 5);
-    sCtx.fillRect(0, 1, 5, 3);
+    sCtx.fillRect(s, 0, 3 * s, 5 * s);
+    sCtx.fillRect(0, s, 5 * s, 3 * s);
     sCtx.fillStyle = '#ffffff';
-    sCtx.fillRect(2, 2, 1, 1);
+    sCtx.fillRect(2 * s, 2 * s, s, s);
   });
-  const wispSpriteCyan = getOrBuildPixelSprite('crystal_wisp_cyan', 5, 5, (sCtx) => {
+  const wispSpriteCyan = getOrBuildPixelSprite(`crystal_wisp_cyan_v5_s${s}`, 5 * s, 5 * s, (sCtx) => {
     sCtx.fillStyle = '#22d3ee';
-    sCtx.fillRect(1, 0, 3, 5);
-    sCtx.fillRect(0, 1, 5, 3);
+    sCtx.fillRect(s, 0, 3 * s, 5 * s);
+    sCtx.fillRect(0, s, 5 * s, 3 * s);
     sCtx.fillStyle = '#ffffff';
-    sCtx.fillRect(2, 2, 1, 1);
+    sCtx.fillRect(2 * s, 2 * s, s, s);
   });
 
-  for (let f = 0; f < 22; f++) {
+  for (let f = 0; f < 24; f++) {
     const fp = (t * (0.08 + (f % 4) * 0.025) + f * 0.21) % 1;
     const fx = wrapModFloat(
       (((f * 181 + 31) % 997) / 997) * w + Math.sin(t * 1.6 + f * 1.3) * 18 - parMidScreenX * 0.6,
@@ -1510,7 +1777,7 @@ export function drawAbyssalTrenchBackdrop(
       drawSpriteSmooth(ctx, f % 2 === 0 ? wispSpritePink : wispSpriteCyan, fx, fy, px);
     } else {
       ctx.fillStyle = f % 2 === 0 ? '#f0abfc' : '#67e8f9';
-      ctx.fillRect(Math.round(fx), Math.round(fy), px, px);
+      ctx.fillRect(Math.round(fx), Math.round(fy), px * s, px * s);
     }
   }
 
@@ -1531,6 +1798,7 @@ export function drawCyberSynthGridBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -1538,25 +1806,15 @@ export function drawCyberSynthGridBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // 1. High-Bit Cached Obsidian-to-Wine-to-Scarlet Eclipse Sky Bands
-  const staticLayer = getOrBuildStaticLayer('scenery_crimson_eclipse_hi', 'v4', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('scenery_crimson_eclipse_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      [
-        '#070104',
-        '#120208',
-        '#1f040e',
-        '#330715',
-        '#4c0a1d',
-        '#6b0f26',
-        '#8f1430',
-        '#b81d3d',
-        '#e11d48',
-      ],
-      10
+      ['#070104', '#120208', '#1f040e', '#330715', '#4c0a1d', '#6b0f26', '#8f1430', '#b81d3d', '#e11d48'],
+      14
     );
+    drawHorizonMistBand(sCtx, sw, Math.round(sh * 0.54), Math.max(8, Math.round(sh * 0.14)), '#be123c');
   });
 
   if (staticLayer) {
@@ -1569,48 +1827,40 @@ export function drawCyberSynthGridBackdrop(
   const parMidScreenX = camX * 0.09;
   const parScreenY = Math.max(-10, Math.min(10, camY * 0.02));
 
-  // 2. High-Bit Pixel-Art Colossal Eclipsed Blood Moon Sprite
+  // 2. High-Bit Colossal Eclipsed Blood Moon Sprite
   const moonR = Math.max(18, Math.round(Math.min(pw, ph) * 0.175));
   const moonSpriteSz = Math.round(moonR * 3.2);
-  const bloodMoonSprite = getOrBuildPixelSprite(`blood_moon_eclipse_${moonR}`, moonSpriteSz, moonSpriteSz, (sCtx, sw, sh) => {
+  const bloodMoonSprite = getOrBuildPixelSprite(`blood_moon_eclipse_v5_${moonR}_s${s}`, moonSpriteSz, moonSpriteSz, (sCtx, sw, sh) => {
     const cx = Math.round(sw * 0.5);
     const cy = Math.round(sh * 0.5);
 
-    // Outer dithered crimson-rose solar eclipse corona
     drawPixelDisc(sCtx, cx, cy, Math.round(moonR * 1.48), '#881337', true);
     drawPixelDisc(sCtx, cx, cy, Math.round(moonR * 1.26), '#be123c', true);
     drawPixelDisc(sCtx, cx, cy, Math.round(moonR * 1.12), '#f43f5e', true);
 
-    // Base Blood-Red Lunar Disc with pixel-shaded craters
     drawPixelDisc(sCtx, cx, cy, moonR, '#9f1239');
-    drawPixelDisc(sCtx, cx - 2, cy - 2, Math.round(moonR * 0.88), '#e11d48');
-    // Lunar mares / pixel craters
+    drawPixelDisc(sCtx, cx - 2 * s, cy - 2 * s, Math.round(moonR * 0.88), '#e11d48');
     drawPixelDisc(sCtx, cx - Math.round(moonR * 0.35), cy - Math.round(moonR * 0.2), Math.max(3, Math.round(moonR * 0.22)), '#881337', true);
     drawPixelDisc(sCtx, cx - Math.round(moonR * 0.15), cy + Math.round(moonR * 0.32), Math.max(2, Math.round(moonR * 0.16)), '#881337', true);
 
-    // Total/Annular Obsidian Eclipse Shadow Disc veiling the Blood Moon (leaving a blazing crimson crescent & corona rim)
     const shadowX = cx + Math.round(moonR * 0.14);
     const shadowY = cy - Math.round(moonR * 0.08);
     drawPixelDisc(sCtx, shadowX, shadowY, Math.round(moonR * 0.86), '#090104');
 
-    // Razor-sharp incandescent rose-gold eclipse corona ring & diamond-ring flare on lower-left limb
-    drawPixelRing(sCtx, cx, cy, moonR + 1, moonR + 1, 2, '#fda4af', 0, 0, Math.PI * 2);
-    drawPixelRing(sCtx, cx, cy, moonR, moonR, 1, '#fff1f2', 0, Math.PI * 0.55, Math.PI * 1.25);
+    drawPixelRing(sCtx, cx, cy, moonR + s, moonR + s, Math.max(2, s + 1), '#fda4af', 0, 0, Math.PI * 2);
+    drawPixelRing(sCtx, cx, cy, moonR, moonR, s, '#fff1f2', 0, Math.PI * 0.55, Math.PI * 1.25);
 
-    // Diamond-ring solar prominence burst at lower-left limb
     const flareX = cx - Math.round(moonR * 0.72);
     const flareY = cy + Math.round(moonR * 0.68);
-    drawPixelDisc(sCtx, flareX, flareY, 4, '#fecdd3', true);
+    drawPixelDisc(sCtx, flareX, flareY, 4 * s, '#fecdd3', true);
     sCtx.fillStyle = '#ffffff';
-    sCtx.fillRect(flareX - 5, flareY, 11, 1);
-    sCtx.fillRect(flareX, flareY - 5, 1, 11);
-    sCtx.fillRect(flareX - 1, flareY - 1, 3, 3);
+    sCtx.fillRect(flareX - 5 * s, flareY, 11 * s, s);
+    sCtx.fillRect(flareX, flareY - 5 * s, s, 11 * s);
+    sCtx.fillRect(flareX - s, flareY - s, 3 * s, 3 * s);
   });
 
   const moonScreenX = w * 0.52 - parMoonX;
   const moonScreenY = h * 0.31 - parScreenY * 0.4;
-
-  // Smooth 60 FPS Undulating Solar Eclipse Prominence Flares radiating around the Blood Moon
   const moonScreenR = moonR * px;
   for (let p = 0; p < 16; p++) {
     const angle = (p * Math.PI * 2) / 16 + t * 0.08;
@@ -1618,7 +1868,7 @@ export function drawCyberSynthGridBackdrop(
     const fx = Math.round(moonScreenX + Math.cos(angle) * reach);
     const fy = Math.round(moonScreenY + Math.sin(angle) * reach);
     ctx.fillStyle = p % 2 === 0 ? '#fb7185' : '#fda4af';
-    ctx.fillRect(fx, fy, px * 2, px * 2);
+    ctx.fillRect(fx, fy, px * 2 * s, px * 2 * s);
   }
 
   drawSpriteSmooth(
@@ -1629,41 +1879,37 @@ export function drawCyberSynthGridBackdrop(
     px
   );
 
-  // 3. Far Parallax Shattered Gothic Obsidian Monolith Ridges
-  const farH = Math.max(18, Math.round(ph * 0.45));
-  const farMonolithStrip = getOrBuildPixelSprite('eclipse_far_monoliths', 240, farH, (sCtx, _sw, sh) => {
-    drawPixelMountainPeak(sCtx, 42, 12, sh, 44, 46, '#2b0610', '#1c030a', '#110206', '#9f1239', 0);
-    drawPixelMountainPeak(sCtx, 128, 6, sh, 52, 50, '#330713', '#21040c', '#120206', '#be123c', 0);
-    drawPixelMountainPeak(sCtx, 204, 14, sh, 40, 38, '#2b0610', '#1c030a', '#110206', '#9f1239', 0);
+  // 3. Far Parallax Jagged Gothic Ridges
+  const farH = Math.max(20, Math.round(ph * 0.45));
+  const farMonolithStrip = getOrBuildPixelSprite(`eclipse_far_monoliths_v5_s${s}`, 250 * s, farH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.16, sh, sw * 0.2, sw * 0.2, '#2b0610', '#1c030a', '#110206', '#9f1239', 0, 51);
+    drawPixelMountainPeak(sCtx, sw * 0.53, sh * 0.07, sh, sw * 0.22, sw * 0.22, '#330713', '#21040c', '#120206', '#be123c', 0, 52);
+    drawPixelMountainPeak(sCtx, sw * 0.85, sh * 0.2, sh, sw * 0.17, sw * 0.17, '#2b0610', '#1c030a', '#110206', '#9f1239', 0, 53);
   });
   drawTiledStripSmooth(ctx, farMonolithStrip, parFarScreenX, h * 0.56 - parScreenY * 0.5, w, px);
 
-  // 4. Smooth 60 FPS Anti-Gravity Floating Runic Obelisk Sprites
-  const obeliskSprite = getOrBuildPixelSprite('eclipse_floating_obelisk', 18, 38, (sCtx) => {
-    // Tapered dark obsidian monolith body
-    drawPixelMountainPeak(sCtx, 9, 0, 7, 5, 5, '#27272a', '#18181b', '#09090b', '#fb7185', 0);
+  // 4. Floating Runic Obelisk Sprites
+  const obeliskSprite = getOrBuildPixelSprite(`eclipse_floating_obelisk_v5_s${s}`, 18 * s, 38 * s, (sCtx) => {
+    drawPixelMountainPeak(sCtx, 9 * s, 0, 7 * s, 5 * s, 5 * s, '#27272a', '#18181b', '#09090b', '#fb7185', 0);
     sCtx.fillStyle = '#18181b';
-    sCtx.fillRect(4, 7, 10, 18);
+    sCtx.fillRect(4 * s, 7 * s, 10 * s, 18 * s);
     sCtx.fillStyle = '#27272a';
-    sCtx.fillRect(4, 7, 3, 18);
+    sCtx.fillRect(4 * s, 7 * s, 3 * s, 18 * s);
     sCtx.fillStyle = '#f43f5e';
-    sCtx.fillRect(4, 7, 1, 18);
-    // Tapered broken base keel
+    sCtx.fillRect(4 * s, 7 * s, s, 18 * s);
     sCtx.fillStyle = '#18181b';
-    sCtx.fillRect(5, 25, 8, 3);
-    sCtx.fillRect(7, 28, 4, 3);
-    // Detached levitating stone shards underneath
-    sCtx.fillRect(6, 33, 2, 2);
-    sCtx.fillRect(10, 35, 2, 2);
-    // Glowing scarlet pixel runes carved down the obelisk centerline
+    sCtx.fillRect(5 * s, 25 * s, 8 * s, 3 * s);
+    sCtx.fillRect(7 * s, 28 * s, 4 * s, 3 * s);
+    sCtx.fillRect(6 * s, 33 * s, 2 * s, 2 * s);
+    sCtx.fillRect(10 * s, 35 * s, 2 * s, 2 * s);
     sCtx.fillStyle = '#fb7185';
-    sCtx.fillRect(8, 10, 2, 3);
-    sCtx.fillRect(7, 15, 4, 1);
-    sCtx.fillRect(8, 16, 2, 3);
-    sCtx.fillRect(8, 21, 2, 2);
+    sCtx.fillRect(8 * s, 10 * s, 2 * s, 3 * s);
+    sCtx.fillRect(7 * s, 15 * s, 4 * s, s);
+    sCtx.fillRect(8 * s, 16 * s, 2 * s, 3 * s);
+    sCtx.fillRect(8 * s, 21 * s, 2 * s, 2 * s);
     sCtx.fillStyle = '#fff1f2';
-    sCtx.fillRect(8, 11, 1, 1);
-    sCtx.fillRect(8, 17, 1, 1);
+    sCtx.fillRect(8 * s, 11 * s, s, s);
+    sCtx.fillRect(8 * s, 17 * s, s, s);
   });
 
   const obeliskSpan = w + 180;
@@ -1673,43 +1919,38 @@ export function drawCyberSynthGridBackdrop(
     drawSpriteSmooth(ctx, obeliskSprite, ox, oy, px);
   }
 
-  // 5. Midground Parallax Ruined Gothic Sanctum Arches & Obsidian Spires Strip
-  const midH = Math.max(20, Math.round(ph * 0.36));
-  const midSanctumStrip = getOrBuildPixelSprite('eclipse_mid_sanctum', 220, midH, (sCtx, _sw, sh) => {
-    // Dark jagged ground base
-    drawPixelMountainPeak(sCtx, 38, Math.round(sh * 0.45), sh, 42, 42, '#170308', '#0f0205', '#080103', '#e11d48', 0);
-    drawPixelMountainPeak(sCtx, 118, Math.round(sh * 0.42), sh, 48, 48, '#170308', '#0f0205', '#080103', '#e11d48', 0);
-    drawPixelMountainPeak(sCtx, 192, Math.round(sh * 0.48), sh, 38, 38, '#170308', '#0f0205', '#080103', '#e11d48', 0);
+  // 5. Midground Ruined Gothic Sanctum Arches & Spires
+  const midH = Math.max(22, Math.round(ph * 0.36));
+  const midSanctumStrip = getOrBuildPixelSprite(`eclipse_mid_sanctum_v5_s${s}`, 240 * s, midH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.17, sh * 0.44, sh, sw * 0.19, sw * 0.19, '#170308', '#0f0205', '#080103', '#e11d48', 0, 54);
+    drawPixelMountainPeak(sCtx, sw * 0.53, sh * 0.4, sh, sw * 0.22, sw * 0.22, '#170308', '#0f0205', '#080103', '#e11d48', 0, 55);
+    drawPixelMountainPeak(sCtx, sw * 0.87, sh * 0.46, sh, sw * 0.17, sw * 0.17, '#170308', '#0f0205', '#080103', '#e11d48', 0, 56);
 
-    // Tall ruined gothic spires & broken archway silhouettes
-    const spires = [24, 52, 106, 132, 184];
+    const spires = [26 * s, 56 * s, 114 * s, 144 * s, 200 * s];
     for (let i = 0; i < spires.length; i++) {
       const sx0 = spires[i];
-      const topY = 2 + (i % 2) * 5;
+      const topY = (2 + (i % 2) * 5) * s;
       sCtx.fillStyle = '#090204';
-      sCtx.fillRect(sx0, topY + 5, 7, sh - topY - 5);
-      drawPixelMountainPeak(sCtx, sx0 + 3, topY, topY + 6, 4, 4, '#18181b', '#090204', '#090204', '#f43f5e', 0);
-      // Crimson rim light along moon-facing edge
+      sCtx.fillRect(sx0, topY + 5 * s, 7 * s, sh - topY - 5 * s);
+      drawPixelMountainPeak(sCtx, sx0 + Math.round(3.5 * s), topY, topY + 6 * s, 4 * s, 4 * s, '#18181b', '#090204', '#090204', '#f43f5e', 0);
       sCtx.fillStyle = '#e11d48';
-      sCtx.fillRect(sx0, topY + 5, 1, sh - topY - 5);
-      // Glowing gothic lancet window
+      sCtx.fillRect(sx0, topY + 5 * s, s, sh - topY - 5 * s);
       sCtx.fillStyle = '#fb7185';
-      sCtx.fillRect(sx0 + 3, topY + 9, 1, 5);
+      sCtx.fillRect(sx0 + 3 * s, topY + 9 * s, s, 5 * s);
     }
-    // Connecting gothic arch bridge between spires 106 and 132
     sCtx.fillStyle = '#090204';
-    sCtx.fillRect(113, 12, 19, 4);
+    sCtx.fillRect(121 * s, 12 * s, 23 * s, 4 * s);
     sCtx.fillStyle = '#f43f5e';
-    sCtx.fillRect(113, 12, 19, 1);
+    sCtx.fillRect(121 * s, 12 * s, 23 * s, s);
   });
   drawTiledStripSmooth(ctx, midSanctumStrip, parMidScreenX, h * 0.65 - parScreenY, w, px);
 
-  // 6. Smooth 60 FPS Scarlet Mist Banks & Rising Crimson Eclipse Embers
+  // 6. Sculpted Scarlet Mist Banks & Rising Embers
   const mistSpan = w + 180;
   for (let m = 0; m < 5; m++) {
-    const mistSprite = getPixelCloudSprite(m, '#fda4af', '#e11d48', '#881337', '#4c0519');
+    const mistSprite = getPixelCloudSprite(m, '#fda4af', '#e11d48', '#881337', '#4c0519', s);
     const mx = wrapModFloat(m * (mistSpan / 5) + t * (12 + (m % 2) * 4) - parMidScreenX * 0.7, mistSpan) - 90;
-    const my = h * (0.76 + (m % 2) * 0.07);
+    const my = h * (0.75 + (m % 2) * 0.07);
     drawSpriteSmooth(ctx, mistSprite, mx, my, px);
   }
 
@@ -1721,69 +1962,58 @@ export function drawCyberSynthGridBackdrop(
     );
     const ey = h - ep * (h * 0.78);
     ctx.fillStyle = e % 3 === 0 ? '#fff1f2' : '#fb7185';
-    ctx.fillRect(Math.round(ex), Math.round(ey), px, px);
+    ctx.fillRect(Math.round(ex), Math.round(ey), px * s, px * s);
   }
 
   ctx.restore();
 }
 
 // ============================================================================
-// SCENERY 7 (Replaced): SPIRIT BLOSSOM TWILIGHT VALLEY (HIGH-BIT PIXEL ART)
+// SCENERY 7: SPIRIT BLOSSOM TWILIGHT VALLEY (CRISP PIXEL ART)
 // ============================================================================
 
-/**
- * Draws a multi-tiered pixel-art Eastern Pagoda silhouette with upswept eaves and glowing lantern windows.
- */
 function drawPixelPagoda(
   sCtx: CanvasRenderingContext2D,
   centerX: number,
   baseY: number,
-  tiers = 3
+  tiers = 3,
+  s = 1
 ) {
   let curY = baseY;
   for (let tier = 0; tier < tiers; tier++) {
-    const bodyW = 14 - tier * 3;
-    const bodyH = 5;
-    const roofW = bodyW + 8;
+    const bodyW = (14 - tier * 3) * s;
+    const bodyH = 5 * s;
+    const roofW = bodyW + 8 * s;
     const bx = centerX - Math.floor(bodyW * 0.5);
     const rx = centerX - Math.floor(roofW * 0.5);
 
-    // Pagoda timber story walls
     sCtx.fillStyle = '#0f172a';
     sCtx.fillRect(bx, curY - bodyH, bodyW, bodyH);
-    // Warm glowing paper-lantern window panes
     sCtx.fillStyle = '#fbbf24';
-    sCtx.fillRect(centerX - 2, curY - bodyH + 1, 2, 3);
-    sCtx.fillRect(centerX + 1, curY - bodyH + 1, 2, 3);
+    sCtx.fillRect(centerX - 2 * s, curY - bodyH + s, 2 * s, 3 * s);
+    sCtx.fillRect(centerX + s, curY - bodyH + s, 2 * s, 3 * s);
     sCtx.fillStyle = '#fef08a';
-    sCtx.fillRect(centerX - 1, curY - bodyH + 2, 1, 1);
+    sCtx.fillRect(centerX - s, curY - bodyH + 2 * s, s, s);
 
-    // Upswept pixel roof eaves with rose-gold twilight rim
-    const roofY = curY - bodyH - 2;
+    const roofY = curY - bodyH - 2 * s;
     sCtx.fillStyle = '#1e1b4b';
-    sCtx.fillRect(rx + 1, roofY + 1, roofW - 2, 2);
-    sCtx.fillRect(rx + 3, roofY, roofW - 6, 1);
-    // Upswept wing tips
+    sCtx.fillRect(rx + s, roofY + s, roofW - 2 * s, 2 * s);
+    sCtx.fillRect(rx + 3 * s, roofY, roofW - 6 * s, s);
     sCtx.fillStyle = '#f472b6';
-    sCtx.fillRect(rx, roofY, 2, 1);
-    sCtx.fillRect(rx + roofW - 2, roofY, 2, 1);
-    sCtx.fillRect(rx + 3, roofY, roofW - 6, 1);
-    //Tiny hanging red/amber eave lanterns
+    sCtx.fillRect(rx, roofY, 2 * s, s);
+    sCtx.fillRect(rx + roofW - 2 * s, roofY, 2 * s, s);
+    sCtx.fillRect(rx + 3 * s, roofY, roofW - 6 * s, s);
     sCtx.fillStyle = '#fb923c';
-    sCtx.fillRect(rx + 1, roofY + 2, 1, 2);
-    sCtx.fillRect(rx + roofW - 2, roofY + 2, 1, 2);
+    sCtx.fillRect(rx + s, roofY + 2 * s, s, 2 * s);
+    sCtx.fillRect(rx + roofW - 2 * s, roofY + 2 * s, s, 2 * s);
 
     curY = roofY;
   }
-  // Golden finial spire at pagoda apex
   sCtx.fillStyle = '#fde047';
-  sCtx.fillRect(centerX, curY - 5, 1, 5);
-  sCtx.fillRect(centerX - 1, curY - 3, 3, 1);
+  sCtx.fillRect(centerX, curY - 5 * s, s, 5 * s);
+  sCtx.fillRect(centerX - s, curY - 3 * s, 3 * s, s);
 }
 
-/**
- * Draws a gnarled pixel-art glowing Spirit Sakura Blossom Tree onto a parallax strip.
- */
 function drawPixelSakuraTree(
   sCtx: CanvasRenderingContext2D,
   trunkX: number,
@@ -1791,15 +2021,14 @@ function drawPixelSakuraTree(
   scale = 1
 ) {
   const th = Math.round(14 * scale);
-  // Gnarled dark wood trunk & spreading boughs
+  const tw = Math.max(2, Math.round(4 * scale * 0.65));
   sCtx.fillStyle = '#2e1018';
-  sCtx.fillRect(trunkX - 2, baseY - th, 4, th);
+  sCtx.fillRect(trunkX - Math.floor(tw * 0.5), baseY - th, tw, th);
   sCtx.fillStyle = '#4c1d28';
-  sCtx.fillRect(trunkX - 2, baseY - th, 1, th);
-  drawPixelLine(sCtx, trunkX, baseY - Math.round(th * 0.65), trunkX - Math.round(10 * scale), baseY - th - 2, '#2e1018', 2);
-  drawPixelLine(sCtx, trunkX, baseY - Math.round(th * 0.75), trunkX + Math.round(10 * scale), baseY - th - 3, '#2e1018', 2);
+  sCtx.fillRect(trunkX - Math.floor(tw * 0.5), baseY - th, Math.max(1, Math.round(scale)), th);
+  drawPixelLine(sCtx, trunkX, baseY - Math.round(th * 0.65), trunkX - Math.round(10 * scale), baseY - th - Math.round(2 * scale), '#2e1018', Math.max(1, Math.round(1.6 * scale)));
+  drawPixelLine(sCtx, trunkX, baseY - Math.round(th * 0.75), trunkX + Math.round(10 * scale), baseY - th - Math.round(3 * scale), '#2e1018', Math.max(1, Math.round(1.6 * scale)));
 
-  // Lush multi-tiered pixel blossom clouds (deep rose -> vibrant pink -> soft sakura blush -> white rim)
   const blobs = [
     { dx: 0, dy: -th - Math.round(6 * scale), r: Math.round(10 * scale) },
     { dx: -Math.round(10 * scale), dy: -th - Math.round(2 * scale), r: Math.round(8 * scale) },
@@ -1808,16 +2037,16 @@ function drawPixelSakuraTree(
     { dx: Math.round(6 * scale), dy: -th - Math.round(9 * scale), r: Math.round(7 * scale) },
   ];
   for (const b of blobs) {
-    drawPixelDisc(sCtx, trunkX + b.dx, baseY + b.dy + 2, b.r, '#be185d', true);
+    drawPixelDisc(sCtx, trunkX + b.dx, baseY + b.dy + Math.round(2 * scale), b.r, '#be185d', true);
   }
   for (const b of blobs) {
     drawPixelDisc(sCtx, trunkX + b.dx, baseY + b.dy, b.r, '#ec4899', true);
   }
   for (const b of blobs) {
-    drawPixelDisc(sCtx, trunkX + b.dx - 1, baseY + b.dy - 1, Math.max(2, Math.round(b.r * 0.72)), '#f472b6', true);
+    drawPixelDisc(sCtx, trunkX + b.dx - Math.round(scale), baseY + b.dy - Math.round(scale), Math.max(2, Math.round(b.r * 0.72)), '#f472b6', true);
   }
   for (const b of blobs) {
-    drawPixelDisc(sCtx, trunkX + b.dx - 1, baseY + b.dy - 2, Math.max(1, Math.round(b.r * 0.42)), '#fce7f3');
+    drawPixelDisc(sCtx, trunkX + b.dx - Math.round(scale), baseY + b.dy - Math.round(2 * scale), Math.max(1, Math.round(b.r * 0.42)), '#fce7f3');
   }
 }
 
@@ -1831,6 +2060,7 @@ export function drawCelestialSanctuaryBackdrop(
   overridePx?: number
 ) {
   const px = resolveTexelScale(w, h, overridePx);
+  const s = resolveArtScale(w, h, px);
   const pw = Math.max(60, Math.ceil(w / px));
   const ph = Math.max(36, Math.ceil(h / px));
   const t = nowMs * 0.001;
@@ -1838,36 +2068,23 @@ export function drawCelestialSanctuaryBackdrop(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // 1. High-Bit Cached Twilight Indigo-to-Rose-to-Peach Horizon Sky Bands & Pearl Crescent Moon
-  const staticLayer = getOrBuildStaticLayer('scenery_spirit_blossom_hi', 'v4', pw, ph, (sCtx, sw, sh) => {
+  const staticLayer = getOrBuildStaticLayer('scenery_spirit_blossom_hi', 'v5', pw, ph, (sCtx, sw, sh) => {
     drawDitheredSkyBands(
       sCtx,
       sw,
       sh,
-      [
-        '#0c0a24',
-        '#17143b',
-        '#261e57',
-        '#3d2970',
-        '#5c3482',
-        '#82408c',
-        '#ad5191',
-        '#d66d8e',
-        '#f4978e',
-        '#fbcfe8',
-      ],
-      10
+      ['#0c0a24', '#17143b', '#261e57', '#3d2970', '#5c3482', '#82408c', '#ad5191', '#d66d8e', '#f4978e', '#fbcfe8'],
+      14
     );
 
-    // High-Bit Pixel-Art Pearl Crescent Moon in upper right firmament
     const mx = Math.round(sw * 0.76);
     const my = Math.round(sh * 0.22);
     const mr = Math.max(11, Math.round(Math.min(sw, sh) * 0.095));
-    drawPixelDisc(sCtx, mx, my, mr + 5, '#701a75', true);
+    drawPixelDisc(sCtx, mx, my, mr + 5 * s, '#701a75', true);
     drawPixelDisc(sCtx, mx, my, mr, '#fef9c3');
-    drawPixelDisc(sCtx, mx - 1, my - 1, mr - 2, '#ffffff');
-    // Carve crescent shadow with twilight sky color
+    drawPixelDisc(sCtx, mx - s, my - s, Math.max(2, mr - 2 * s), '#ffffff');
     drawPixelDisc(sCtx, mx - Math.round(mr * 0.38), my - Math.round(mr * 0.22), Math.round(mr * 0.85), '#261e57');
+    drawHorizonMistBand(sCtx, sw, Math.round(sh * 0.52), Math.max(8, Math.round(sh * 0.14)), '#f4978e');
   });
 
   if (staticLayer) {
@@ -1879,64 +2096,57 @@ export function drawCelestialSanctuaryBackdrop(
   const parMidScreenX = camX * 0.085;
   const parScreenY = Math.max(-12, Math.min(12, camY * 0.02));
 
-  // 2. Twinkling Twilight Pixel Constellations
-  for (let s = 0; s < 55; s++) {
-    const sx = Math.round(wrapModFloat((((s * 211 + 19) % 1009) / 1009) * w - parStarX, w));
-    const sy = Math.round((((s * 331 + 29) % 997) / 997) * (h * 0.55));
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2.1 + s * 1.4);
+  // 2. Twinkling Constellations
+  for (let st = 0; st < 62; st++) {
+    const sx = Math.round(wrapModFloat((((st * 211 + 19) % 1009) / 1009) * w - parStarX, w));
+    const sy = Math.round((((st * 331 + 29) % 997) / 997) * (h * 0.55));
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.1 + st * 1.4);
     if (pulse < 0.3) continue;
-    ctx.fillStyle = s % 3 === 0 ? '#fbcfe8' : s % 2 === 0 ? '#fef08a' : '#ffffff';
+    ctx.fillStyle = st % 3 === 0 ? '#fbcfe8' : st % 2 === 0 ? '#fef08a' : '#ffffff';
     ctx.fillRect(sx, sy, px, px);
   }
 
-  // 3. Far Parallax Misty Jade-Indigo Mountain Karst Spires
-  const farH = Math.max(20, Math.round(ph * 0.52));
-  const farKarstStrip = getOrBuildPixelSprite('spirit_far_karsts', 240, farH, (sCtx, _sw, sh) => {
-    drawPixelMountainPeak(sCtx, 42, 10, sh, 34, 36, '#3b2d66', '#2e2252', '#21183d', '#c084fc', 0);
-    drawPixelMountainPeak(sCtx, 118, 4, sh, 40, 42, '#433273', '#34265c', '#251a45', '#f472b6', 0);
-    drawPixelMountainPeak(sCtx, 192, 12, sh, 36, 34, '#3b2d66', '#2e2252', '#21183d', '#c084fc', 0);
-    // Distant miniature shrine silhouette atop middle karst
-    drawPixelPagoda(sCtx, 118, 8, 2);
+  // 3. Far Misty Karst Mountain Spires
+  const farH = Math.max(22, Math.round(ph * 0.52));
+  const farKarstStrip = getOrBuildPixelSprite(`spirit_far_karsts_v5_s${s}`, 260 * s, farH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.18, sh * 0.14, sh, sw * 0.15, sw * 0.16, '#3b2d66', '#2e2252', '#21183d', '#c084fc', 0, 61);
+    drawPixelMountainPeak(sCtx, sw * 0.49, sh * 0.06, sh, sw * 0.17, sw * 0.18, '#433273', '#34265c', '#251a45', '#f472b6', 0, 62);
+    drawPixelMountainPeak(sCtx, sw * 0.8, sh * 0.16, sh, sw * 0.16, sw * 0.15, '#3b2d66', '#2e2252', '#21183d', '#c084fc', 0, 63);
+    drawPixelPagoda(sCtx, Math.round(sw * 0.49), Math.round(sh * 0.12), 2, s);
   });
   drawTiledStripSmooth(ctx, farKarstStrip, parFarScreenX, h * 0.5 - parScreenY * 0.4, w, px);
 
-  // 4. Midground Parallax Mountain Crags Crowned with Tiered Pagodas & Giant Spirit Sakura Trees
-  const midH = Math.max(26, Math.round(ph * 0.55));
-  const midValleyStrip = getOrBuildPixelSprite('spirit_mid_valley', 280, midH, (sCtx, _sw, sh) => {
-    // Stepped twilight cliff plateaus
-    drawPixelMountainPeak(sCtx, 54, Math.round(sh * 0.48), sh, 52, 50, '#251c47', '#1a1336', '#100b24', '#ec4899', 0);
-    drawPixelMountainPeak(sCtx, 152, Math.round(sh * 0.42), sh, 56, 56, '#2a1f4f', '#1d153b', '#120c29', '#f472b6', 0);
-    drawPixelMountainPeak(sCtx, 240, Math.round(sh * 0.5), sh, 44, 44, '#251c47', '#1a1336', '#100b24', '#ec4899', 0);
+  // 4. Midground Mountain Crags with Pagodas & Spirit Sakura Trees
+  const midH = Math.max(28, Math.round(ph * 0.55));
+  const midValleyStrip = getOrBuildPixelSprite(`spirit_mid_valley_v5_s${s}`, 280 * s, midH, (sCtx, sw, sh) => {
+    drawPixelMountainPeak(sCtx, sw * 0.19, sh * 0.48, sh, sw * 0.19, sw * 0.18, '#251c47', '#1a1336', '#100b24', '#ec4899', 0, 64);
+    drawPixelMountainPeak(sCtx, sw * 0.54, sh * 0.42, sh, sw * 0.2, sw * 0.2, '#2a1f4f', '#1d153b', '#120c29', '#f472b6', 0, 65);
+    drawPixelMountainPeak(sCtx, sw * 0.86, sh * 0.5, sh, sw * 0.16, sw * 0.16, '#251c47', '#1a1336', '#100b24', '#ec4899', 0, 66);
 
-    // Giant Glowing Sakura Spirit Trees & Tiered Pagoda Temples on the cliff crests
-    drawPixelSakuraTree(sCtx, 38, Math.round(sh * 0.54), 1.15);
-    drawPixelPagoda(sCtx, 66, Math.round(sh * 0.54), 3);
+    drawPixelSakuraTree(sCtx, Math.round(sw * 0.135), Math.round(sh * 0.54), 1.15 * s);
+    drawPixelPagoda(sCtx, Math.round(sw * 0.235), Math.round(sh * 0.54), 3, s);
 
-    drawPixelPagoda(sCtx, 144, Math.round(sh * 0.46), 3);
-    drawPixelSakuraTree(sCtx, 168, Math.round(sh * 0.5), 1.25);
+    drawPixelPagoda(sCtx, Math.round(sw * 0.514), Math.round(sh * 0.46), 3, s);
+    drawPixelSakuraTree(sCtx, Math.round(sw * 0.6), Math.round(sh * 0.5), 1.25 * s);
 
-    drawPixelSakuraTree(sCtx, 236, Math.round(sh * 0.54), 1.0);
+    drawPixelSakuraTree(sCtx, Math.round(sw * 0.84), Math.round(sh * 0.54), 1.0 * s);
   });
   drawTiledStripSmooth(ctx, midValleyStrip, parMidScreenX, h * 0.48 - parScreenY * 0.8, w, px);
 
-  // 5. Smooth 60 FPS Ascending Paper Sky-Lantern Sprites
-  const lanternSprite = getOrBuildPixelSprite('spirit_sky_lantern', 9, 12, (sCtx) => {
-    // Soft outer warm glow
-    drawPixelDisc(sCtx, 4, 5, 4, '#be185d', true);
-    // Paper lantern body
+  // 5. Ascending Sky-Lanterns
+  const lanternSprite = getOrBuildPixelSprite(`spirit_sky_lantern_v5_s${s}`, 9 * s, 12 * s, (sCtx) => {
+    drawPixelDisc(sCtx, 4 * s, 5 * s, 4 * s, '#be185d', true);
     sCtx.fillStyle = '#ea580c';
-    sCtx.fillRect(2, 2, 5, 6);
+    sCtx.fillRect(2 * s, 2 * s, 5 * s, 6 * s);
     sCtx.fillStyle = '#fbbf24';
-    sCtx.fillRect(3, 3, 3, 4);
-    // White-gold candle flame core
+    sCtx.fillRect(3 * s, 3 * s, 3 * s, 4 * s);
     sCtx.fillStyle = '#fffbeb';
-    sCtx.fillRect(4, 4, 1, 2);
-    // Top & bottom wooden rims + trailing tassel
+    sCtx.fillRect(4 * s, 4 * s, s, 2 * s);
     sCtx.fillStyle = '#451a03';
-    sCtx.fillRect(3, 1, 3, 1);
-    sCtx.fillRect(3, 8, 3, 1);
+    sCtx.fillRect(3 * s, s, 3 * s, s);
+    sCtx.fillRect(3 * s, 8 * s, 3 * s, s);
     sCtx.fillStyle = '#f43f5e';
-    sCtx.fillRect(4, 9, 1, 2);
+    sCtx.fillRect(4 * s, 9 * s, s, 2 * s);
   });
 
   const lanternSpan = w + 120;
@@ -1950,18 +2160,18 @@ export function drawCelestialSanctuaryBackdrop(
     drawSpriteSmooth(ctx, lanternSprite, lx, ly, px);
   }
 
-  // 6. Smooth 60 FPS Swirling Pink Sakura Blossom Petals
-  const petalSprite1 = getOrBuildPixelSprite('sakura_petal_1', 3, 2, (sCtx) => {
+  // 6. Swirling Sakura Petals
+  const petalSprite1 = getOrBuildPixelSprite(`sakura_petal_1_v5_s${s}`, 3 * s, 2 * s, (sCtx) => {
     sCtx.fillStyle = '#fbcfe8';
-    sCtx.fillRect(0, 0, 2, 1);
+    sCtx.fillRect(0, 0, 2 * s, s);
     sCtx.fillStyle = '#f472b6';
-    sCtx.fillRect(1, 1, 2, 1);
+    sCtx.fillRect(s, s, 2 * s, s);
   });
-  const petalSprite2 = getOrBuildPixelSprite('sakura_petal_2', 2, 3, (sCtx) => {
+  const petalSprite2 = getOrBuildPixelSprite(`sakura_petal_2_v5_s${s}`, 2 * s, 3 * s, (sCtx) => {
     sCtx.fillStyle = '#ffffff';
-    sCtx.fillRect(0, 0, 1, 2);
+    sCtx.fillRect(0, 0, s, 2 * s);
     sCtx.fillStyle = '#f472b6';
-    sCtx.fillRect(1, 1, 1, 2);
+    sCtx.fillRect(s, s, s, 2 * s);
   });
 
   const petalSpanW = w + 100;
@@ -1982,6 +2192,7 @@ export function drawCelestialSanctuaryBackdrop(
 
 const SCENERY_BACKDROP_HELPERS: SceneryBackdropHelpers = {
   resolveTexelScale,
+  resolveArtScale,
   getOrBuildStaticLayer,
   getOrBuildPixelSprite,
   drawDitheredSkyBands,
@@ -1989,6 +2200,8 @@ const SCENERY_BACKDROP_HELPERS: SceneryBackdropHelpers = {
   drawPixelRing,
   drawPixelLine,
   drawPixelMountainPeak,
+  drawHorizonMistBand,
+  drawConiferTreelineStrip,
   getPixelCloudSprite,
   drawSpriteSmooth,
   drawTiledStripSmooth,

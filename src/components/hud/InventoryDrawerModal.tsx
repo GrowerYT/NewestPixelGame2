@@ -56,8 +56,10 @@ type AdminActionPayload = {
   slotIndex?: number;
   [k: string]: unknown;
 };
+import { soundEngine } from '../../game/core/audio.ts';
 import { RedGemIcon } from '../RedGemIcon.tsx';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
+import { AnimatedAccordion, SlidingTabBar } from '../ui/MotionPrimitives.tsx';
 import { PixelCornerRivets } from '../ui/PixelUiTextures.tsx';
 import {
   countWardrobeSlotsByGroup,
@@ -143,6 +145,7 @@ export interface InventoryDrawerModalProps {
   onUpgradeInventorySlots?: () => void;
   onAdminAction: (opts: AdminActionPayload) => void;
   onClose: () => void;
+  exiting?: boolean;
 }
 
 
@@ -168,6 +171,7 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
   onUpgradeInventorySlots,
   onAdminAction,
   onClose,
+  exiting = false,
 }) => {
   void _touchEnabled;
 
@@ -188,6 +192,7 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
 
   // Root layer: 'backpack' vs 'wardrobe'
   const [invView, setInvView] = useState<'backpack' | 'wardrobe'>('backpack');
+  const [invViewDir, setInvViewDir] = useState<1 | -1>(1);
   // Collapsible shelf state (for All + Smart sort)
   const [collapsedShelves, setCollapsedShelves] = useState<Record<string, boolean>>({});
   // Collapsible search state
@@ -196,6 +201,7 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
 
   // Wardrobe alternating internal subpanel: 'worn_set' vs 'vault'
   const [wardrobeSubView, setWardrobeSubView] = useState<WardrobeSubView>('worn_set');
+  const [wardrobeSubViewDir, setWardrobeSubViewDir] = useState<1 | -1>(1);
   // Wardrobe broad category tab inside Gear Vault
   const [wardrobeGroup, setWardrobeGroup] = useState<WardrobeGroupId>('all');
   // Wardrobe specific equipment socket filter (triggered when tapping any worn socket)
@@ -448,6 +454,7 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
   };
 
   const switchRootView = (targetView: 'backpack' | 'wardrobe') => {
+    setInvViewDir(targetView === 'wardrobe' ? 1 : -1);
     setConfirmClearInv(false);
     setPortraitSheet(null);
     setWardrobeAssortmentSlot(null);
@@ -457,6 +464,7 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
     setSearchOpen(false);
     setInvView(targetView);
     if (targetView === 'wardrobe') {
+      setWardrobeSubViewDir(-1);
       setWardrobeSubView('worn_set');
     }
   };
@@ -466,43 +474,51 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
   const effectiveWardrobeSort: WardrobeSortMode = 'equipped';
 
   // Docked 3-Zone Item Passport Card (Landscape left pane or Portrait Details Sheet)
+  const passportItemKey = activeSelectedSlot
+    ? (activeSelectedSlot.fishInstanceId ??
+        activeSelectedSlot.rodInstanceId ??
+        `passport-${activeSelectedSlot.itemId}`)
+    : 'passport-empty';
+
   const renderPassport = (mode: 'panel' | 'sheet' = 'panel') => (
-    <InventoryItemPassport
-      mode={mode}
-      invView={invView}
-      role={role}
-      gameConfig={gameConfig}
-      activeSelectedSlot={activeSelectedSlot}
-      activeIsEquippedInWardrobe={activeIsEquippedInWardrobe}
-      activeWardrobeCat={activeWardrobeCat}
-      rodEquippedInHand={rodEquippedInHand}
-      targetHotbarIdx={targetHotbarIdx}
-      hotbarSlotByItemId={hotbarSlotByItemId}
-      isPinned={Boolean(activeSelectedSlot && pinnedSet.has(activeSelectedSlot.itemId))}
-      onTogglePin={handleTogglePin}
-      onAssignToHotbar={assignBackpackSlotToHotbar}
-      onUseConsumable={onUseConsumable}
-      onEquipWearable={onEquipWearable}
-      onDropItem={(slot) =>
-        onDropInventoryItem?.({
-          itemId: slot.itemId,
-          qty: slot.qty,
-          rodInstanceId: slot.rodInstanceId,
-          fishInstanceId: slot.fishInstanceId,
-        })
-      }
-      onAdminDeleteSlot={(slot) =>
-        onAdminAction({
-          action: 'delete_inventory_slot',
-          itemId: slot.itemId,
-          rodInstanceId: slot.rodInstanceId,
-          fishInstanceId: slot.fishInstanceId,
-        })
-      }
-      onCloseAfterUse={onClose}
-      onAfterEquipBait={() => setWardrobeAssortmentSlot(null)}
-      onCloseSheet={() => setPortraitSheet(null)}
-    />
+    <div key={passportItemKey} className="hud-subview-enter flex-1 min-h-0 flex flex-col">
+      <InventoryItemPassport
+        mode={mode}
+        invView={invView}
+        role={role}
+        gameConfig={gameConfig}
+        activeSelectedSlot={activeSelectedSlot}
+        activeIsEquippedInWardrobe={activeIsEquippedInWardrobe}
+        activeWardrobeCat={activeWardrobeCat}
+        rodEquippedInHand={rodEquippedInHand}
+        targetHotbarIdx={targetHotbarIdx}
+        hotbarSlotByItemId={hotbarSlotByItemId}
+        isPinned={Boolean(activeSelectedSlot && pinnedSet.has(activeSelectedSlot.itemId))}
+        onTogglePin={handleTogglePin}
+        onAssignToHotbar={assignBackpackSlotToHotbar}
+        onUseConsumable={onUseConsumable}
+        onEquipWearable={onEquipWearable}
+        onDropItem={(slot) =>
+          onDropInventoryItem?.({
+            itemId: slot.itemId,
+            qty: slot.qty,
+            rodInstanceId: slot.rodInstanceId,
+            fishInstanceId: slot.fishInstanceId,
+          })
+        }
+        onAdminDeleteSlot={(slot) =>
+          onAdminAction({
+            action: 'delete_inventory_slot',
+            itemId: slot.itemId,
+            rodInstanceId: slot.rodInstanceId,
+            fishInstanceId: slot.fishInstanceId,
+          })
+        }
+        onCloseAfterUse={onClose}
+        onAfterEquipBait={() => setWardrobeAssortmentSlot(null)}
+        onCloseSheet={() => setPortraitSheet(null)}
+      />
+    </div>
   );
 
   // Compact Portrait / Narrow Selected Item Quick Bar (shows plain-English Role Tag immediately!)
@@ -1129,8 +1145,8 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
                       </span>
                     </button>
 
-                    {!isCollapsed &&
-                      (uiPrefs.viewMode === 'list' ? (
+                    <AnimatedAccordion open={!isCollapsed}>
+                      {uiPrefs.viewMode === 'list' ? (
                         <div className="flex flex-col gap-1">
                           {shelf.slots.map((slot, idx) =>
                             renderBackpackSlotItem(slot, idx, 'list')
@@ -1142,7 +1158,8 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
                             renderBackpackSlotItem(slot, idx, 'grid')
                           )}
                         </div>
-                      ))}
+                      )}
+                    </AnimatedAccordion>
                   </section>
                 );
               })}
@@ -1271,7 +1288,9 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
         );
       }
       if (!sideBySideMode) {
+        setWardrobeSubViewDir(1);
         setWardrobeSubView('vault');
+        soundEngine.uiTabSlide(1);
       }
     };
 
@@ -1305,7 +1324,9 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
                   data-testid="wardrobe-assortment-back-btn"
                   onClick={() => {
                     setWardrobeAssortmentSlot(null);
+                    setWardrobeSubViewDir(-1);
                     setWardrobeSubView('worn_set');
+                    soundEngine.uiTabSlide(-1);
                   }}
                   className="min-h-[30px] px-2 py-0.5 rounded-[6px] border border-[#38bdf8]/75 bg-[#0b2748] hover:bg-[#133b68] text-[10px] font-bold text-[#bae6fd] cursor-pointer shrink-0 whitespace-nowrap"
                 >
@@ -1720,9 +1741,12 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
     if (sideBySideMode) {
       return (
         <div
+          key="wardrobe-side-by-side"
           data-testid="wardrobe-panel"
           data-wardrobe-layout="side-by-side"
-          className="flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden"
+          className={`flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden ${
+            invViewDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+          }`}
         >
           {/* Left Master Loadout + Live Item Passport */}
           <div className="col-span-5 min-h-0 flex flex-col gap-2 overflow-hidden">
@@ -1739,59 +1763,64 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
 
     return (
       <div
+        key="wardrobe-alternating"
         data-testid="wardrobe-panel"
         data-wardrobe-layout="alternating"
-        className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden"
+        className={`flex-1 min-h-0 flex flex-col gap-2 overflow-hidden ${
+          invViewDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+        }`}
       >
         {/* Alternating Subpanel Switcher Bar: [Worn Set Loadout] <-> [Gear Vault] */}
         <div
           data-testid="wardrobe-subview-bar"
-          className="alteria-subcard-textured flex items-center justify-between gap-1.5 p-1 shrink-0"
+          className="alteria-subcard-textured p-1 shrink-0"
         >
-          <button
-            type="button"
-            data-testid="wardrobe-subview-worn-btn"
-            aria-pressed={wardrobeSubView === 'worn_set'}
-            onClick={() => {
-              setWardrobeSubView('worn_set');
-              setWardrobeAssortmentSlot(null);
+          <SlidingTabBar<WardrobeSubView>
+            ariaLabel="Wardrobe Subviews"
+            activeId={wardrobeSubView}
+            onSelect={(nextView, dir) => {
+              setWardrobeSubViewDir(dir >= 0 ? 1 : -1);
+              setWardrobeSubView(nextView);
+              if (nextView === 'worn_set') {
+                setWardrobeAssortmentSlot(null);
+              }
             }}
-            className={`flex-1 min-h-[34px] px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+            className="w-full gap-1.5"
+            tabClassName="flex-1 min-h-[34px] px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap"
+            inactiveTabClassName="bg-transparent text-[#96b7d8] hover:text-[#ecf6ff]"
+            indicatorClassName={
               wardrobeSubView === 'worn_set'
-                ? 'alteria-slot-equipped text-[#a7f3d0]'
-                : 'bg-transparent text-[#96b7d8] hover:text-[#ecf6ff]'
-            }`}
-          >
-            <Shirt className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              Worn Set ({equippedWornCount}/{activeWornCategories.length})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="wardrobe-subview-vault-btn"
-            aria-pressed={wardrobeSubView === 'vault'}
-            onClick={() => {
-              setWardrobeSubView('vault');
-            }}
-            className={`flex-1 min-h-[34px] px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
-              wardrobeSubView === 'vault'
-                ? 'alteria-slot-active-gold text-[#fde68a]'
-                : 'bg-transparent text-[#96b7d8] hover:text-[#ecf6ff]'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {activeAssortment
-                ? `${SOCKET_LABELS[activeAssortment]} Vault (${filteredWardrobe.length})`
-                : `Gear Vault (${wardrobeSlotsUsed}/${MAX_WARDROBE_SLOTS})`}
-            </span>
-          </button>
+                ? 'top-0 bottom-0 rounded-[6px] bg-[#064e3b]/85 border border-[#34d399]/80 shadow-[0_0_10px_rgba(52,211,153,0.28)]'
+                : 'top-0 bottom-0 rounded-[6px] bg-[#78350f]/85 border border-[#f5b942]/85 shadow-[0_0_10px_rgba(245,185,66,0.28)]'
+            }
+            tabs={[
+              {
+                id: 'worn_set',
+                testId: 'wardrobe-subview-worn-btn',
+                icon: <Shirt className="w-3.5 h-3.5 shrink-0" />,
+                label: `Worn Set (${equippedWornCount}/${activeWornCategories.length})`,
+                accentClass: 'text-[#a7f3d0]',
+              },
+              {
+                id: 'vault',
+                testId: 'wardrobe-subview-vault-btn',
+                icon: <Layers className="w-3.5 h-3.5 shrink-0" />,
+                label: activeAssortment
+                  ? `${SOCKET_LABELS[activeAssortment]} Vault (${filteredWardrobe.length})`
+                  : `Gear Vault (${wardrobeSlotsUsed}/${MAX_WARDROBE_SLOTS})`,
+                accentClass: 'text-[#fde68a]',
+              },
+            ]}
+          />
         </div>
 
         {wardrobeSubView === 'worn_set' ? (
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto pr-0.5">
+          <div
+            key="wardrobe-subview-worn"
+            className={`flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto pr-0.5 ${
+              wardrobeSubViewDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+            }`}
+          >
             {wornSetNode}
 
             {/* Quick Category Jump Bar */}
@@ -1813,7 +1842,9 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
                     onClick={() => {
                       setWardrobeAssortmentSlot(grp.id === 'bait' ? 'bait' : null);
                       setWardrobeGroup(grp.id);
+                      setWardrobeSubViewDir(1);
                       setWardrobeSubView('vault');
+                      soundEngine.uiTabSlide(1);
                     }}
                     className="alteria-subcard-textured flex-1 min-h-[32px] px-2 py-0.5 hover:border-[#38bdf8] text-[10px] font-bold text-[#dceeff] cursor-pointer transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap"
                   >
@@ -1827,7 +1858,14 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
             </div>
           </div>
         ) : (
-          gearVaultNode
+          <div
+            key="wardrobe-subview-vault"
+            className={`flex-1 min-h-0 flex flex-col overflow-hidden ${
+              wardrobeSubViewDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+            }`}
+          >
+            {gearVaultNode}
+          </div>
         )}
       </div>
     );
@@ -1839,13 +1877,15 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
     <div
       data-testid="backpack-modal-backdrop"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (!exiting && e.target === e.currentTarget) {
           setPortraitSheet(null);
           setConfirmClearInv(false);
           onClose();
         }
       }}
-      className={`pointer-events-auto fixed inset-0 z-40 bg-[#020813]/74 hud-backdrop-enter ${
+      className={`fixed inset-0 z-40 bg-[#020813]/74 ${
+        exiting ? 'hud-backdrop-exit pointer-events-none' : 'hud-backdrop-enter pointer-events-auto'
+      } ${
         isPortraitSheet
           ? 'flex flex-col justify-end items-center px-1.5 pb-1.5 pt-6'
           : 'flex items-center justify-center p-2 sm:p-3'
@@ -1858,9 +1898,21 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`relative ${invLayout.shellFrameClass} ${
           isPortraitSheet ? 'rounded-t-[14px]' : ''
-        } pixel-wood-box p-2.5 flex flex-col gap-1.5 text-[#ecf6ff] overflow-hidden shadow-[0_16px_42px_rgba(0,0,0,0.75)] hud-subview-enter`}
+        } pixel-wood-box p-2.5 flex flex-col gap-1.5 text-[#ecf6ff] overflow-hidden shadow-[0_16px_42px_rgba(0,0,0,0.75)] ${
+          exiting ? 'hud-modal-responsive-exit' : 'hud-modal-responsive-enter'
+        }`}
       >
         <PixelCornerRivets accent={invView === 'wardrobe' ? 'gold' : 'cyan'} />
+        {!exiting && (
+          <div
+            aria-hidden="true"
+            className="alteria-modal-sheen absolute inset-y-0 left-0 w-[40%] z-20"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(186, 230, 253, 0.14) 50%, transparent 100%)',
+            }}
+          />
+        )}
         {isPortraitSheet && (
           <div className="-mt-1 mb-0.5 flex justify-center shrink-0" aria-hidden="true">
             <div className="w-10 h-1 rounded-[3px] bg-[#38bdf8]/45" />
@@ -1872,42 +1924,34 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
           <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
             {/* Segmented Root Switcher */}
             <div className="inline-flex items-center rounded-[8px] bg-[#061224]/90 p-0.5 border border-[#2c537e]">
-              <button
-                type="button"
-                data-testid="inventory-backpack-tab"
-                aria-pressed={invView === 'backpack'}
-                onClick={() => switchRootView('backpack')}
-                className={`min-h-[30px] px-2.5 py-0.5 rounded-[6px] text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  invView === 'backpack'
-                    ? 'bg-[#0284c7] text-white shadow-[0_0_8px_rgba(56,189,248,0.35)]'
-                    : 'text-[#96b7d8] hover:text-[#ffffff]'
-                }`}
-              >
-                <Backpack className="w-3.5 h-3.5 shrink-0" />
-                <span>Backpack</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="inventory-wardrobe-toggle"
-                aria-pressed={invView === 'wardrobe'}
-                onClick={() =>
-                  switchRootView(invView === 'wardrobe' ? 'backpack' : 'wardrobe')
-                }
-                title={
+              <SlidingTabBar<'backpack' | 'wardrobe'>
+                ariaLabel="Inventory Layers"
+                activeId={invView}
+                onSelect={(next) => switchRootView(next)}
+                tabClassName="min-h-[30px] px-2.5 py-0.5 rounded-[6px] text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                inactiveTabClassName="text-[#96b7d8] hover:text-[#ffffff]"
+                indicatorClassName={
                   invView === 'wardrobe'
-                    ? 'Return to Backpack Inventory'
-                    : 'Switch to Player Wardrobe'
+                    ? 'top-0 bottom-0 rounded-[6px] bg-[#d97706] shadow-[0_0_8px_rgba(245,185,66,0.35)]'
+                    : 'top-0 bottom-0 rounded-[6px] bg-[#0284c7] shadow-[0_0_8px_rgba(56,189,248,0.35)]'
                 }
-                className={`min-h-[30px] px-2.5 py-0.5 rounded-[6px] text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  invView === 'wardrobe'
-                    ? 'bg-[#d97706] text-[#fffbeb] shadow-[0_0_8px_rgba(245,185,66,0.35)]'
-                    : 'text-[#96b7d8] hover:text-[#ffffff]'
-                }`}
-              >
-                <Shirt className="w-3.5 h-3.5 shrink-0" />
-                <span>Wardrobe</span>
-              </button>
+                tabs={[
+                  {
+                    id: 'backpack',
+                    testId: 'inventory-backpack-tab',
+                    icon: <Backpack className="w-3.5 h-3.5 shrink-0" />,
+                    label: 'Backpack',
+                    accentClass: 'text-white',
+                  },
+                  {
+                    id: 'wardrobe',
+                    testId: 'inventory-wardrobe-toggle',
+                    icon: <Shirt className="w-3.5 h-3.5 shrink-0" />,
+                    label: 'Wardrobe',
+                    accentClass: 'text-[#fffbeb]',
+                  },
+                ]}
+              />
             </div>
 
             {role === 'admin' && (
@@ -1946,7 +1990,12 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
         {invView === 'wardrobe' && invLayout.useSideBySideWardrobe ? (
           renderWardrobeStage(true)
         ) : invLayout.useSideBySideBackpack ? (
-          <div className="flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden">
+          <div
+            key={`inv-stage-${invView}`}
+            className={`flex-1 min-h-0 grid grid-cols-12 gap-2.5 overflow-hidden ${
+              invViewDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+            }`}
+          >
             {/* Left Thumb Pane (3-Zone Item Passport) */}
             <div className="col-span-5 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
               {renderPassport('panel')}
@@ -1958,7 +2007,12 @@ export const InventoryDrawerModal: React.FC<InventoryDrawerModalProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+          <div
+            key={`inv-stage-${invView}`}
+            className={`flex-1 min-h-0 flex flex-col gap-2 overflow-hidden ${
+              invViewDir < 0 ? 'hud-subview-enter-left' : 'hud-subview-enter-right'
+            }`}
+          >
             {invView === 'backpack' ? renderBackpackStage() : renderWardrobeStage(false)}
             {renderCompactSelectionQuickBar()}
           </div>

@@ -54,6 +54,7 @@ import {
   formatMinimalHealthLeft,
 } from './fishingSliderMath.ts';
 import type { ReelerPointerSample } from '../../game/fishingReelerMath.ts';
+import { useAnimatedPresence } from '../ui/useAnimatedPresence.ts';
 
 export interface CaughtFishSummary {
   itemId: number;
@@ -149,6 +150,10 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
   const isActive = phase !== 'IDLE_READY';
   const isDazed = phase === 'DAZE_REELER';
   const showDualBars = phase === 'REELING' || phase === 'DAZE_REELER' || phase === 'LAND_READY';
+  const caughtPresence = useAnimatedPresence<CaughtFishSummary | null>(caughtFishSummary ?? null, {
+    exitMs: 145,
+  });
+  const activeCaughtFish = caughtPresence.renderedValue;
 
   // Direct 60fps DOM refs so Mystery Fish, Ice-Sliding Capture Box, Gauges, Minimal Health Left, and Line Tension glide cleanly
   const pullTargetMarkerRef = useRef<HTMLDivElement | null>(null);
@@ -407,7 +412,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [caughtFishSummary]);
 
-  if (!isActive && !caughtFishSummary) return null;
+  if (!isActive && !caughtPresence.mounted) return null;
 
   const displayedBarRatio = isDazed ? fishHealthRatio : fishStaminaRatio;
   const displayedBarPctFloat = Math.max(0, Math.min(100, displayedBarRatio * 100));
@@ -481,22 +486,22 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
     : 'top-[calc(8px+env(safe-area-inset-top))]';
 
   const isCaughtLiveFish = Boolean(
-    caughtFishSummary &&
-      !caughtFishSummary.isInstantCatch &&
-      typeof caughtFishSummary.weightGrams === 'number' &&
-      caughtFishSummary.weightGrams > 0
+    activeCaughtFish &&
+      !activeCaughtFish.isInstantCatch &&
+      typeof activeCaughtFish.weightGrams === 'number' &&
+      activeCaughtFish.weightGrams > 0
   );
   const caughtFishSpriteScale = isCaughtLiveFish
-    ? getFishVisualScale(caughtFishSummary?.sizeTier)
+    ? getFishVisualScale(activeCaughtFish?.sizeTier)
     : 0.88;
-  const caughtSizeBadge = getFishSizeBadgeSpec(caughtFishSummary?.sizeTier);
-  const caughtSizeLabel = getFishSizeLabel(caughtFishSummary?.sizeTier);
+  const caughtSizeBadge = getFishSizeBadgeSpec(activeCaughtFish?.sizeTier);
+  const caughtSizeLabel = getFishSizeLabel(activeCaughtFish?.sizeTier);
   const caughtPreciseWeight = isCaughtLiveFish
-    ? formatFishWeightPrecise(caughtFishSummary?.weightGrams)
+    ? formatFishWeightPrecise(activeCaughtFish?.weightGrams)
     : null;
   const caughtRarity: Rarity =
-    caughtFishSummary?.rarity ??
-    (caughtFishSummary ? getItemDef(caughtFishSummary.itemId)?.rarity : undefined) ??
+    activeCaughtFish?.rarity ??
+    (activeCaughtFish ? getItemDef(activeCaughtFish.itemId)?.rarity : undefined) ??
     'common';
 
   const rarityThemes: Record<
@@ -594,9 +599,9 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
 
   let morphDxPx = 0;
   let morphDyPx = 36;
-  if (caughtFishSummary?.morphOrigin && typeof window !== 'undefined') {
-    const rawDx = caughtFishSummary.morphOrigin.x - window.innerWidth * 0.5;
-    const rawDy = caughtFishSummary.morphOrigin.y - window.innerHeight * 0.5;
+  if (activeCaughtFish?.morphOrigin && typeof window !== 'undefined') {
+    const rawDx = activeCaughtFish.morphOrigin.x - window.innerWidth * 0.5;
+    const rawDy = activeCaughtFish.morphOrigin.y - window.innerHeight * 0.5;
     const maxDx = Math.max(120, window.innerWidth * 0.42);
     const maxDy = Math.max(120, window.innerHeight * 0.42);
     morphDxPx = Math.round(Math.max(-maxDx, Math.min(maxDx, rawDx)));
@@ -750,7 +755,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         <div
           data-testid="fishing-dual-bars"
           data-screen-mode={isDazed ? 'daze-reeler' : 'active-tracking'}
-          className={`fixed ${consoleTopClass} left-1/2 -translate-x-1/2 w-[min(94vw,540px)] flex flex-col gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 fishing-seaglass-frame ${seaGlassModeClass}`}
+          className={`fixed ${consoleTopClass} left-1/2 -translate-x-1/2 w-[min(94vw,540px)] flex flex-col gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 fishing-seaglass-frame hud-window-enter ${seaGlassModeClass}`}
         >
           {/* Ambient Drifting Caustics & Organic Sea-Glass Filigree */}
           <div
@@ -988,10 +993,11 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
       {/* TIER 2A: LOWER UNIFIED INTERACTION ZONE — SEPARATED MECHANICAL SLIDE LEVER (1A) DURING REELING */}
       {showDualBars && !isDazed && (
         <div
+          key="fishing-lever-zone"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex items-center justify-center"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex items-center justify-center hud-subview-enter"
         >
           <FishingSlideLeverControl
             snapshot={snapshot}
@@ -1009,7 +1015,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
       {phase === 'REELING' && (snapshot.signaturePhase !== 'none' || snapshot.secondWindActive) && (
         <div
           data-testid="fishing-signature-badge"
-          className="fixed top-[calc(76px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#061325]/88 border border-[#38bdf8]/45 text-[#ecfeff] shadow-lg"
+          className="fixed top-[calc(76px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#061325]/88 border border-[#38bdf8]/45 text-[#ecfeff] shadow-lg hud-pill-enter"
         >
           <SignatureMoveIconSvg
             move={
@@ -1029,10 +1035,11 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
       {/* TIER 2B: LOWER UNIFIED INTERACTION ZONE — MECHANICAL REELER DURING DAZE / REELER */}
       {isDazed && (
         <div
+          key="fishing-reeler-zone"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex items-center justify-center"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex items-center justify-center hud-subview-enter"
         >
           <FishingReelerControl
             initialAngleRad={reelerPinAngleRad}
@@ -1052,12 +1059,12 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-3 sm:right-6 pointer-events-auto flex flex-col items-end gap-2"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] right-3 sm:right-6 pointer-events-auto flex flex-col items-end gap-2 hud-subview-enter"
         >
           {phase === 'WAITING' && (snapshot.nibbleActive || snapshot.spookedMessageSec > 0) && (
             <div
               data-testid="fishing-wait-status-pill"
-              className={`px-3 py-1 rounded-full text-[11px] font-pixel font-bold uppercase tracking-wider border shadow-md whitespace-nowrap ${
+              className={`px-3 py-1 rounded-full text-[11px] font-pixel font-bold uppercase tracking-wider border shadow-md whitespace-nowrap hud-pill-enter ${
                 snapshot.spookedMessageSec > 0
                   ? 'bg-[#3b0d14]/90 border-[#fb7185]/70 text-[#fecdd3]'
                   : 'bg-[#082f49]/90 border-[#67e8f9]/75 text-[#cffafe] animate-pulse'
@@ -1164,10 +1171,11 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
 
       {phase === 'LAND_READY' && (
         <div
+          key="fishing-land-zone"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="fixed bottom-[calc(108px+env(safe-area-inset-bottom))] sm:bottom-[calc(118px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-2"
+          className="fixed bottom-[calc(108px+env(safe-area-inset-bottom))] sm:bottom-[calc(118px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-2 hud-subview-enter"
         >
           <div className="relative w-[220px] sm:w-[260px] h-3 rounded-full bg-[#041f1c]/95 border border-[#5eead4]/55 overflow-hidden shadow-lg">
             <div
@@ -1224,15 +1232,20 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
       )}
 
       {/* TIER 3: RESTYLED ANIMATED ABYSSAL SEA-GLASS CATCH SHOWCASE */}
-      {caughtFishSummary && (
+      {caughtPresence.mounted && activeCaughtFish && (
         <div
           data-testid="fishing-catch-modal"
           data-rarity={caughtRarity}
           role="dialog"
           aria-modal="true"
           aria-label="Successful Catch"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#020a16]/76 p-4 pointer-events-auto hud-backdrop-enter"
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-[#020a16]/76 p-4 ${
+            caughtPresence.isExiting
+              ? 'hud-backdrop-exit pointer-events-none'
+              : 'hud-backdrop-enter pointer-events-auto'
+          }`}
           onClick={(e) => {
+            if (caughtPresence.isExiting) return;
             e.stopPropagation();
             openingFrameTick();
             onDismissCaughtFish?.();
@@ -1240,7 +1253,9 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`fish-catch-card-morph relative w-full max-w-[288px] rounded-[18px] border-[1.5px] px-5 pt-4 pb-4 text-[#ecfeff] flex flex-col items-center gap-3 overflow-hidden ${activeRarityTheme.cardClass}`}
+            className={`fish-catch-card-morph relative w-full max-w-[288px] rounded-[18px] border-[1.5px] px-5 pt-4 pb-4 text-[#ecfeff] flex flex-col items-center gap-3 overflow-hidden ${activeRarityTheme.cardClass} ${
+              caughtPresence.isExiting ? 'hud-window-exit' : ''
+            }`}
             style={
               {
                 '--morph-dx': `${morphDxPx}px`,
@@ -1273,6 +1288,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               type="button"
               aria-label="Close Catch Window"
               onClick={(e) => {
+                if (caughtPresence.isExiting) return;
                 e.stopPropagation();
                 openingFrameTick();
                 onDismissCaughtFish?.();
@@ -1299,16 +1315,16 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               <h3
                 data-testid="fishing-catch-name"
                 className={`w-full text-center text-[17px] font-extrabold leading-tight tracking-tight truncate drop-shadow-[0_2px_6px_rgba(2,8,20,0.85)] ${activeRarityTheme.nameTextClass}`}
-                title={caughtFishSummary.name}
+                title={activeCaughtFish.name}
               >
-                {caughtFishSummary.name}
+                {activeCaughtFish.name}
               </h3>
 
-              {(caughtFishSummary.isNewSpecies ||
-                caughtFishSummary.isNewRecord ||
-                caughtFishSummary.isPerfect) && (
+              {(activeCaughtFish.isNewSpecies ||
+                activeCaughtFish.isNewRecord ||
+                activeCaughtFish.isPerfect) && (
                 <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                  {caughtFishSummary.isNewSpecies && (
+                  {activeCaughtFish.isNewSpecies && (
                     <span
                       data-testid="fishing-catch-badge-new"
                       className="rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-emerald-500/25 text-emerald-200 border border-emerald-400/55"
@@ -1316,7 +1332,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                       NEW
                     </span>
                   )}
-                  {caughtFishSummary.isNewRecord && (
+                  {activeCaughtFish.isNewRecord && (
                     <span
                       data-testid="fishing-catch-badge-record"
                       className="rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-amber-500/25 text-amber-200 border border-amber-400/55"
@@ -1324,7 +1340,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                       RECORD
                     </span>
                   )}
-                  {caughtFishSummary.isPerfect && (
+                  {activeCaughtFish.isPerfect && (
                     <span
                       data-testid="fishing-catch-badge-perfect"
                       className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-cyan-500/25 text-cyan-200 border border-cyan-400/55"
@@ -1375,8 +1391,8 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                 <div className="fish-catch-buoyant-float relative z-10 flex items-center justify-center">
                   <img
                     data-testid="fishing-catch-sprite"
-                    src={getItemIconUrl(caughtFishSummary.itemId)}
-                    alt={caughtFishSummary.name}
+                    src={getItemIconUrl(activeCaughtFish.itemId)}
+                    alt={activeCaughtFish.name}
                     className="w-[84px] h-[84px] object-contain drop-shadow-[0_6px_12px_rgba(2,8,20,0.92)]"
                     style={{
                       imageRendering: 'pixelated',
@@ -1403,7 +1419,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                         borderColor: caughtSizeBadge.borderColor,
                       }}
                     >
-                      <FishSizeEmblemSvg sizeTier={caughtFishSummary.sizeTier} />
+                      <FishSizeEmblemSvg sizeTier={activeCaughtFish.sizeTier} />
                     </div>
 
                     <div className="flex flex-col items-start">
@@ -1419,14 +1435,14 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                     </div>
                   </div>
 
-                  {typeof caughtFishSummary.fishingScoreGain === 'number' &&
-                    caughtFishSummary.fishingScoreGain > 0 && (
+                  {typeof activeCaughtFish.fishingScoreGain === 'number' &&
+                    activeCaughtFish.fishingScoreGain > 0 && (
                       <div
                         data-testid="fishing-catch-fp-gain"
                         className="inline-flex items-center justify-center gap-1.5 text-[12px] font-mono-num tabular-nums font-bold text-[#fde68a] pt-0.5"
-                        title={`Fishing Score gained: +${formatFishingScoreNumber(caughtFishSummary.fishingScoreGain)}`}
+                        title={`Fishing Score gained: +${formatFishingScoreNumber(activeCaughtFish.fishingScoreGain)}`}
                       >
-                        <span>+{formatFishingScoreNumber(caughtFishSummary.fishingScoreGain)}</span>
+                        <span>+{formatFishingScoreNumber(activeCaughtFish.fishingScoreGain)}</span>
                         <FisherPointIcon size={16} />
                       </div>
                     )}
@@ -1436,22 +1452,22 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                   data-testid="fishing-catch-weight"
                   className="font-mono-num tabular-nums text-[14px] font-bold text-[#fde68a] leading-tight"
                 >
-                  {typeof caughtFishSummary.gemValue === 'number' && caughtFishSummary.gemValue > 0
-                    ? `+${caughtFishSummary.gemValue} Gems`
+                  {typeof activeCaughtFish.gemValue === 'number' && activeCaughtFish.gemValue > 0
+                    ? `+${activeCaughtFish.gemValue} Gems`
                     : 'Caught'}
                 </div>
               )}
 
-              {caughtFishSummary.archetype && (
+              {activeCaughtFish.archetype && (
                 <div
                   data-testid="fishing-catch-archetype"
                   className="inline-flex items-center rounded-full border border-sky-300/35 bg-sky-500/18 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sky-100"
                 >
-                  {FISH_ARCHETYPE_SPECS[caughtFishSummary.archetype].label}
+                  {FISH_ARCHETYPE_SPECS[activeCaughtFish.archetype].label}
                 </div>
               )}
 
-              {caughtFishSummary.bonusCatalystGranted && (
+              {activeCaughtFish.bonusCatalystGranted && (
                 <div
                   data-testid="fishing-catch-bonus-catalyst"
                   className="w-full rounded-[8px] border border-fuchsia-400/45 bg-fuchsia-500/18 px-2.5 py-1 text-center text-[10px] font-bold text-fuchsia-200"
@@ -1460,9 +1476,9 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                 </div>
               )}
 
-              {typeof caughtFishSummary.anglerMasteryLevel === 'number' && (() => {
-                const lv = caughtFishSummary.anglerMasteryLevel;
-                const xp = Math.max(0, caughtFishSummary.anglerMasteryXp ?? 0);
+              {typeof activeCaughtFish.anglerMasteryLevel === 'number' && (() => {
+                const lv = activeCaughtFish.anglerMasteryLevel;
+                const xp = Math.max(0, activeCaughtFish.anglerMasteryXp ?? 0);
                 const nextXp = Math.max(1, anglerXpForNextLevel(lv));
                 const xpPct = Math.min(100, Math.round((xp / nextXp) * 100));
                 return (
@@ -1472,10 +1488,10 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                   >
                     <div className="flex items-center justify-between text-[10px] font-bold text-[#bae6fd]/90 leading-none">
                       <span>Angler Mastery Lv.{lv}</span>
-                      {typeof caughtFishSummary.anglerXpGained === 'number' &&
-                        caughtFishSummary.anglerXpGained > 0 && (
+                      {typeof activeCaughtFish.anglerXpGained === 'number' &&
+                        activeCaughtFish.anglerXpGained > 0 && (
                           <span className="font-mono-num tabular-nums text-emerald-300">
-                            +{caughtFishSummary.anglerXpGained} XP
+                            +{activeCaughtFish.anglerXpGained} XP
                           </span>
                         )}
                     </div>
@@ -1489,16 +1505,16 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                 );
               })()}
 
-              {typeof caughtFishSummary.rodLevel === 'number' && (() => {
-                const rLv = caughtFishSummary.rodLevel;
-                const rPrevLv = caughtFishSummary.rodPrevLevel ?? rLv;
-                const rXp = Math.max(0, caughtFishSummary.rodXp ?? 0);
-                const rNext = Math.max(1, caughtFishSummary.rodNextLevelXp ?? 1);
+              {typeof activeCaughtFish.rodLevel === 'number' && (() => {
+                const rLv = activeCaughtFish.rodLevel;
+                const rPrevLv = activeCaughtFish.rodPrevLevel ?? rLv;
+                const rXp = Math.max(0, activeCaughtFish.rodXp ?? 0);
+                const rNext = Math.max(1, activeCaughtFish.rodNextLevelXp ?? 1);
                 const rPct =
                   rLv >= MAX_ROD_PERSONAL_LEVEL
                     ? 100
                     : Math.min(100, Math.round((rXp / rNext) * 100));
-                const mkLabel = ROD_MK_LABELS[caughtFishSummary.rodMkRank ?? 1];
+                const mkLabel = ROD_MK_LABELS[activeCaughtFish.rodMkRank ?? 1];
                 return (
                   <div
                     data-testid="fishing-catch-rod-xp"
@@ -1513,10 +1529,10 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                           </span>
                         )}
                       </span>
-                      {typeof caughtFishSummary.rodXpGained === 'number' &&
-                        caughtFishSummary.rodXpGained > 0 && (
+                      {typeof activeCaughtFish.rodXpGained === 'number' &&
+                        activeCaughtFish.rodXpGained > 0 && (
                           <span className="font-mono-num tabular-nums text-amber-300">
-                            +{caughtFishSummary.rodXpGained} XP
+                            +{activeCaughtFish.rodXpGained} XP
                           </span>
                         )}
                     </div>
@@ -1526,7 +1542,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                         style={{ width: `${rPct}%` }}
                       />
                     </div>
-                    {caughtFishSummary.rodUpgradeReady && (
+                    {activeCaughtFish.rodUpgradeReady && (
                       <div className="text-center text-[9px] font-extrabold uppercase tracking-wider text-emerald-300">
                         Upgrade Ready at Fishing Station!
                       </div>
@@ -1541,6 +1557,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               type="button"
               data-testid="fishing-catch-modal-close"
               onClick={(e) => {
+                if (caughtPresence.isExiting) return;
                 e.stopPropagation();
                 openingFrameTick();
                 onDismissCaughtFish?.();

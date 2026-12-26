@@ -457,6 +457,27 @@ test('30 Modern Processed Structural Blocks (1140..1159) and Background Walls (1
   assert.equal(detectRegistrySmartContext(fistBottomCtx)?.actionKind, 'portal');
   assert.equal(detectRegistrySmartContext(fistBottomCtx)?.verb, 'Leave World');
 
+  // Attuned Gateway overrides Entrance Portal label & verb while within window, then reverts on expiry
+  stdWorld.activeGateway = {
+    keyItemId: 1400,
+    label: 'Void Tower Key',
+    themeHex: '#a855f7',
+    secondaryHex: '#38bdf8',
+    destinationId: 'void_tower',
+    destinationName: 'Void Tower Dungeon',
+    activatedAtMs: 1000,
+    expiresAtMs: 121_000,
+  };
+  const activePortalCtx = detectRegistrySmartContext(fistBottomCtx, 50_000);
+  assert.equal(activePortalCtx?.actionKind, 'portal');
+  assert.equal(activePortalCtx?.label, 'Void Tower Dungeon');
+  assert.equal(activePortalCtx?.verb, 'Enter');
+  const expiredPortalCtx = detectRegistrySmartContext(fistBottomCtx, 121_000);
+  assert.equal(expiredPortalCtx?.actionKind, 'portal');
+  assert.equal(expiredPortalCtx?.label, 'Entrance Portal');
+  assert.equal(expiredPortalCtx?.verb, 'Leave World');
+  stdWorld.activeGateway = null;
+
   // NEXUS Arrival Sanctuary portal still resolves bounds so it renders cleanly, but never triggers Leave World
   const nexus = generateWorld('NEXUS');
   const nPortal = getEntrancePortalAt(nexus, nexus.spawnX, nexus.spawnY);

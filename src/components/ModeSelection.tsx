@@ -26,6 +26,7 @@ import { HubProfilePage } from './hub/HubProfilePage.tsx';
 import { computePixelWordLayout } from './hub/hubProfileBanners.tsx';
 import { HubWorldsPage } from './hub/HubWorldsPage.tsx';
 import { useHubViewportBudgets } from './hub/useHubViewport.ts';
+import { useAnimatedPresence } from './ui/useAnimatedPresence.ts';
 
 export interface ModeSelectionProps {
   playerName: string;
@@ -354,6 +355,11 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
   const budgets = useHubViewportBudgets();
   const isPortrait = orientation === 'portrait';
 
+  const marketPresence = useAnimatedPresence(activeTab === 'marketplace', { exitMs: 200 });
+  const profilePresence = useAnimatedPresence(activeTab === 'profile', { exitMs: 200 });
+  const toastPresence = useAnimatedPresence(toastMessage, { exitMs: 155 });
+  const overviewReceded = activeTab !== 'overview';
+
   const readyCount = useMemo(
     () => countReadyAchievements(ACHIEVEMENTS, stats, claimedAchievements),
     [stats, claimedAchievements]
@@ -371,26 +377,34 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
   return (
     <div
       data-testid="solo-hub-shell"
-      className="fixed inset-0 flex flex-col overflow-hidden text-[#ecf6ff]"
+      className="fixed inset-0 flex flex-col overflow-hidden text-[#ecf6ff] alteria-screen-enter"
     >
       <PlayExploreBackdrop />
 
-      {toastMessage && (
-        <div className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[8px] border border-[#38bdf8]/65 bg-[#061830]/95 shadow-lg text-xs text-[#e0f2fe] whitespace-nowrap">
-          {toastMessage}
+      {toastPresence.mounted && toastPresence.renderedValue && (
+        <div
+          className={`pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[8px] border border-[#38bdf8]/65 bg-[#061830]/95 shadow-lg text-xs text-[#e0f2fe] whitespace-nowrap ${
+            toastPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+          }`}
+        >
+          {toastPresence.renderedValue}
         </div>
       )}
 
       {/* Centered Enlarged Custom Pixel-Art Game Title (No Icon) */}
       <header
-        className={`relative z-10 shrink-0 flex items-center justify-center px-4 ${
+        className={`hub-overview-shell hub-stagger-1 relative z-10 shrink-0 flex items-center justify-center px-4 ${
           budgets.tightLandscape ? 'pt-2 pb-0.5' : 'pt-5 pb-1 sm:pt-8 sm:pb-2'
-        }`}
+        } ${overviewReceded ? 'hub-overview-shell--receded' : ''}`}
       >
         <OverviewGameTitleArt compactLandscape={budgets.tightLandscape} />
       </header>
 
-      <main className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      <main
+        className={`hub-overview-shell relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden ${
+          overviewReceded ? 'hub-overview-shell--receded' : ''
+        }`}
+      >
         <HubWorldsPage
           world={world}
           playerName={playerName}
@@ -406,11 +420,15 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
       </main>
 
       {/* Full-Viewport Overlapping Scaled Marketplace Page */}
-      {activeTab === 'marketplace' && (
+      {marketPresence.mounted && (
         <div
           data-testid="marketplace-fullscreen-shell"
           className={`fixed inset-0 z-30 flex flex-col overflow-hidden ${
-            slideDir === 'right' ? 'hub-subview-right' : 'hub-subview-left'
+            marketPresence.isExiting
+              ? 'hub-page-exit-left'
+              : slideDir === 'right'
+                ? 'hub-page-enter-right'
+                : 'hub-page-enter-left'
           }`}
         >
           <button
@@ -443,11 +461,15 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
       )}
 
       {/* Full-Viewport Overlapping Scaled Profile Page */}
-      {activeTab === 'profile' && (
+      {profilePresence.mounted && (
         <div
           data-testid="profile-fullscreen-shell"
           className={`fixed inset-0 z-30 flex flex-col overflow-hidden ${
-            slideDir === 'right' ? 'hub-subview-right' : 'hub-subview-left'
+            profilePresence.isExiting
+              ? 'hub-page-exit-right'
+              : slideDir === 'right'
+                ? 'hub-page-enter-right'
+                : 'hub-page-enter-left'
           }`}
         >
           <button

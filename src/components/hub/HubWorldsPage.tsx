@@ -75,7 +75,7 @@ export const HubWorldsPage: React.FC<HubWorldsPageProps> = ({
     <section
       aria-label="Menu Destinations"
       data-testid="hub-overview-selector-grid"
-      className="grid grid-cols-2 gap-2.5 sm:gap-3 shrink-0"
+      className="hub-stagger-3 grid grid-cols-2 gap-2.5 sm:gap-3 shrink-0"
     >
       <HubVisualBannerButton
         kind="marketplace"
@@ -126,7 +126,7 @@ export const HubWorldsPage: React.FC<HubWorldsPageProps> = ({
         data-testid="hub-world-container"
         data-banner-label="My Homeworld"
         aria-label="My Homeworld"
-        className={`relative w-full ${
+        className={`hub-stagger-2 hub-launch-card relative w-full ${
           compactLandscape ? 'h-[66px] sm:h-[74px]' : 'h-[78px] sm:h-[94px]'
         } rounded-[10px] overflow-hidden flex items-center select-none border-2 border-[#d97706]/85 bg-gradient-to-b from-[#3a2008] via-[#221204] to-[#100802] shadow-[0_6px_22px_rgba(0,0,0,0.72),0_0_24px_rgba(245,158,11,0.16),inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-3px_0_rgba(0,0,0,0.52)]`}
       >

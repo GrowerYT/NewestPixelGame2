@@ -13,6 +13,7 @@ import {
   PixelCornerRivets,
   PixelFrameDivider,
 } from './ui/PixelUiTextures.tsx';
+import { useAnimatedPresence } from './ui/useAnimatedPresence.ts';
 
 export interface TitleScreenProps {
   onCreateWorld: (explorerName: string, worldName: string) => Promise<void>;
@@ -96,6 +97,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   };
 
   const displayError = localError || errorMessage;
+  const errorPresence = useAnimatedPresence(displayError, { exitMs: 130 });
+  const restorePresence = useAnimatedPresence(restoreMessage, { exitMs: 130 });
+  const previewPresence = useAnimatedPresence(pendingPreview, { exitMs: 140 });
 
   return (
     <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
@@ -103,7 +107,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       <div
         data-testid="first-run-setup"
-        className="alteria-window relative z-10 w-full max-w-[460px] !rounded-[14px] overflow-hidden"
+        className="alteria-window alteria-screen-enter relative z-10 w-full max-w-[460px] !rounded-[14px] overflow-hidden"
       >
         <PixelCornerRivets accent="cyan" />
         {/* Header Band */}
@@ -169,20 +173,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </span>
             </label>
 
-            {displayError && (
+            {errorPresence.mounted && errorPresence.renderedValue && (
               <div
                 role="alert"
                 data-testid="setup-error"
-                className="rounded-[9px] border border-[#f87171]/65 bg-[#3b0b12]/80 px-3 py-2 text-xs text-[#fecaca]"
+                className={`rounded-[9px] border border-[#f87171]/65 bg-[#3b0b12]/80 px-3 py-2 text-xs text-[#fecaca] ${
+                  errorPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+                }`}
               >
-                {displayError}
+                {errorPresence.renderedValue}
               </div>
             )}
 
-            {restoreMessage && (
-              <div className="rounded-[9px] border border-[#34d399]/65 bg-[#052e16]/80 px-3 py-2 text-xs text-[#a7f3d0] flex items-center gap-2">
+            {restorePresence.mounted && restorePresence.renderedValue && (
+              <div
+                className={`rounded-[9px] border border-[#34d399]/65 bg-[#052e16]/80 px-3 py-2 text-xs text-[#a7f3d0] flex items-center gap-2 ${
+                  restorePresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+                }`}
+              >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{restoreMessage}</span>
+                <span>{restorePresence.renderedValue}</span>
               </div>
             )}
 
@@ -207,61 +217,77 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               onChange={handleFileChange}
               className="hidden"
             />
-            {!pendingPreview ? (
+            {!previewPresence.mounted ? (
               <button
                 type="button"
                 data-testid="setup-restore-backup-btn"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={submitting}
-                className="hub-press-btn alteria-utility-btn w-full min-h-[42px] px-3 py-2 text-xs flex items-center justify-center gap-2 disabled:opacity-45"
+                className="hub-press-btn alteria-utility-btn hub-inline-morph w-full min-h-[42px] px-3 py-2 text-xs flex items-center justify-center gap-2 disabled:opacity-45"
               >
                 <Upload className="w-3.5 h-3.5 text-[#7dd3fc]" />
                 <span>Restore Backup JSON</span>
               </button>
             ) : (
-              <div
-                data-testid="setup-restore-preview"
-                className="alteria-subcard-textured p-3 flex flex-col gap-2"
-              >
-                <div className="text-[11px] font-pixel text-[#7dd3fc]">
-                  BACKUP READY TO RESTORE
+              previewPresence.renderedValue && (
+                <div
+                  data-testid="setup-restore-preview"
+                  className={`alteria-subcard-textured p-3 flex flex-col gap-2 ${
+                    previewPresence.isExiting ? 'hud-pill-exit' : 'hub-inline-morph'
+                  }`}
+                >
+                  <div className="text-[11px] font-pixel text-[#7dd3fc]">
+                    BACKUP READY TO RESTORE
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono-num">
+                    <div className="text-[#96b7d8]">
+                      Explorer:{' '}
+                      <strong className="text-[#ecf6ff]">
+                        {previewPresence.renderedValue.explorerName}
+                      </strong>
+                    </div>
+                    <div className="text-[#96b7d8]">
+                      World:{' '}
+                      <strong className="text-[#fde68a]">
+                        {previewPresence.renderedValue.worldName}
+                      </strong>
+                    </div>
+                    <div className="text-[#96b7d8]">
+                      Level:{' '}
+                      <strong className="text-[#6ee7b7]">
+                        Lv.{previewPresence.renderedValue.level}
+                      </strong>
+                    </div>
+                    <div className="text-[#96b7d8]">
+                      Core:{' '}
+                      <strong className="text-[#7dd3fc]">
+                        Lv.{previewPresence.renderedValue.worldLevel}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      data-testid="setup-restore-confirm-btn"
+                      onClick={handleConfirmRestore}
+                      disabled={submitting}
+                      className="hub-press-btn pixel-btn pixel-btn-primary flex-1 !py-1.5 !text-[11px]"
+                    >
+                      Restore Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingBackupJson(null);
+                        setPendingPreview(null);
+                      }}
+                      className="hub-press-btn alteria-utility-btn px-3 py-1.5 text-[11px]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono-num">
-                  <div className="text-[#96b7d8]">
-                    Explorer: <strong className="text-[#ecf6ff]">{pendingPreview.explorerName}</strong>
-                  </div>
-                  <div className="text-[#96b7d8]">
-                    World: <strong className="text-[#fde68a]">{pendingPreview.worldName}</strong>
-                  </div>
-                  <div className="text-[#96b7d8]">
-                    Level: <strong className="text-[#6ee7b7]">Lv.{pendingPreview.level}</strong>
-                  </div>
-                  <div className="text-[#96b7d8]">
-                    Core: <strong className="text-[#7dd3fc]">Lv.{pendingPreview.worldLevel}</strong>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    data-testid="setup-restore-confirm-btn"
-                    onClick={handleConfirmRestore}
-                    disabled={submitting}
-                    className="hub-press-btn pixel-btn pixel-btn-primary flex-1 !py-1.5 !text-[11px]"
-                  >
-                    Restore Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingBackupJson(null);
-                      setPendingPreview(null);
-                    }}
-                    className="hub-press-btn alteria-utility-btn px-3 py-1.5 text-[11px]"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
+              )
             )}
           </div>
         </div>

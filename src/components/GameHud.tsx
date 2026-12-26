@@ -59,6 +59,7 @@ import {
   PixelBackpackBannerButton,
   PixelPlayerCardBanner,
 } from './hud/hudBannerTextures.tsx';
+import { useAnimatedPresence } from './ui/useAnimatedPresence.ts';
 
 const InventoryDrawerModal = lazy(() =>
   import('./hud/InventoryDrawerModal.tsx').then((m) => ({ default: m.InventoryDrawerModal }))
@@ -199,6 +200,7 @@ interface GameHudProps {
   toastMessage: string | null;
   connected: boolean;
   onReconnectNow?: () => void;
+  onEnterGatewayDestination?: (destinationId: string) => void;
   wateringCanCharges?: number;
   selectedBaitItemId?: number | null;
   onSelectPondBait?: (itemId: number | null) => void;
@@ -510,7 +512,12 @@ export const GameHud: React.FC<GameHudProps> = ({
         fishingSnapshot.phase === 'LAND_READY')
   );
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
-  const [profileDrawerExpanded, setProfileDrawerExpanded] = useState(false);
+  const [profileWarmMounted, setProfileWarmMounted] = useState<boolean>(false);
+  useEffect(() => {
+    if (activePanel === 'profile') {
+      setProfileWarmMounted(true);
+    }
+  }, [activePanel]);
   const [pressedMove, setPressedMove] = useState<{ left: boolean; right: boolean; jump: boolean }>({
     left: false,
     right: false,
@@ -805,6 +812,54 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   const myRealms = worlds.filter((world) => world.ownerId === playerId);
 
+  const topPerimeterPresence = useAnimatedPresence(!isMacroFishing, { exitMs: 250 });
+  const bottomPerimeterPresence = useAnimatedPresence(!isFishingActive, { exitMs: 260 });
+  const zoomPopoverPresence = useAnimatedPresence(zoomOpen, { exitMs: 155 });
+  const buffsPresence = useAnimatedPresence(liveBuffs.length > 0 ? liveBuffs : null, {
+    exitMs: 155,
+  });
+  const toastPresence = useAnimatedPresence(toastMessage ?? null, { exitMs: 155 });
+  const inventoryPresence = useAnimatedPresence(activePanel === 'backpack', { exitMs: 185 });
+  const pausePresence = useAnimatedPresence(mode === 'paused', { exitMs: 175 });
+  const inspectPresence = useAnimatedPresence(inspectInfo ?? null, { exitMs: 175 });
+  const publicProfilePresence = useAnimatedPresence(publicProfile ?? null, { exitMs: 175 });
+  const vaultboxBannerPresence = useAnimatedPresence(Boolean(vaultboxPlacementActive), {
+    exitMs: 155,
+  });
+  const relocateBannerPresence = useAnimatedPresence(Boolean(matteragenRelocateActive), {
+    exitMs: 155,
+  });
+  const wateringPillPresence = useAnimatedPresence(
+    selectedItemId === ITEM_IDS.POND_WATERING_CAN && mode === 'playing',
+    { exitMs: 155 }
+  );
+  const baitPillPresence = useAnimatedPresence(
+    isPondRodItemId(selectedItemId) &&
+      mode === 'playing' &&
+      (!fishingSnapshot || fishingSnapshot.phase === 'IDLE_READY') &&
+      !caughtFishSummary,
+    { exitMs: 155 }
+  );
+  const pondCatchPresence = useAnimatedPresence(
+    !caughtFishSummary && pondCatchCard && onDismissPondCatchCard ? pondCatchCard : null,
+    { exitMs: 175 }
+  );
+  const contextPillPresence = useAnimatedPresence(
+    mode === 'playing' &&
+      !isFishingActive &&
+      activePanel === 'none' &&
+      !inspectInfo &&
+      nearbyPrompt
+      ? nearbyPrompt
+      : null,
+    { exitMs: 155 }
+  );
+  const activeBuffList = buffsPresence.renderedValue ?? liveBuffs;
+  const activeInspectInfo = inspectPresence.renderedValue;
+  const activePublicProfile = publicProfilePresence.renderedValue;
+  const activePondCatch = pondCatchPresence.renderedValue;
+  const activeContextPrompt = contextPillPresence.renderedValue;
+
   return (
     <div
       data-testid="game-hud-root"
@@ -825,9 +880,18 @@ export const GameHud: React.FC<GameHudProps> = ({
       }}
       className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between"
     >
-      {/* Top Perimeter Bar (Cleared during live-fish macro encounter: REELING / DAZE_REELER / LAND_READY) */}
-      {!isMacroFishing ? (
-      <div className={`flex items-start justify-between ${isPortrait ? 'gap-1.5' : 'gap-2'}`}>
+      {/* Top Perimeter Bar (Cleared smoothly during live-fish macro encounter: REELING / DAZE_REELER / LAND_READY) */}
+      {topPerimeterPresence.mounted ? (
+      <div
+        aria-hidden={topPerimeterPresence.isExiting}
+        className={`hud-perimeter-bar flex items-start justify-between ${
+          isPortrait ? 'gap-1.5' : 'gap-2'
+        } ${
+          topPerimeterPresence.isExiting
+            ? '-translate-y-16 scale-[0.97] opacity-0 pointer-events-none'
+            : 'translate-y-0 scale-100 opacity-100 hud-subview-enter'
+        }`}
+      >
         {/* Top-left Column: Customized 2.5D Graphical Player Card Banner */}
         <div className="flex flex-col items-start gap-1 min-w-0 shrink">
           {showPanelView && (
@@ -848,7 +912,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         {/* Top-right: Status + Minimal Zoom Drag Control + Menu Button (+ stacked FPS/Hz chip in Portrait) */}
         <div
           ref={topRightControlsRef}
-          className={`pointer-events-auto flex shrink-0 ${
+          className={`${topPerimeterPresence.isExiting ? 'pointer-events-none' : 'pointer-events-auto'} flex shrink-0 ${
             isPortrait ? 'flex-col items-end gap-1' : 'flex-row items-center gap-1.5'
           }`}
         >
@@ -868,7 +932,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               ref={zoomContainerRef}
               className="relative flex items-center justify-end shrink-0"
             >
-              {!zoomOpen ? (
+              {!zoomPopoverPresence.mounted ? (
                 <button
                   type="button"
                   tabIndex={-1}
@@ -880,14 +944,18 @@ export const GameHud: React.FC<GameHudProps> = ({
                     e.currentTarget.blur();
                     setZoomOpen(true);
                   }}
-                  className="hud-glass-btn hud-glass-btn--cyan touch-hit-expand relative w-[42px] h-[42px] text-[#ecf6ff] cursor-pointer shrink-0"
+                  className="hud-glass-btn hud-glass-btn--cyan touch-hit-expand relative w-[42px] h-[42px] text-[#ecf6ff] cursor-pointer shrink-0 hud-pill-enter"
                 >
                   <PixelZoomIcon className="w-4 h-4 shrink-0" />
                 </button>
               ) : (
                 <div
                   data-testid="hud-zoom-popover"
-                  className="hud-glass-surface hud-glass-surface--cyan h-[42px] px-2.5 flex items-center gap-2 shrink-0"
+                  className={`hud-glass-surface hud-glass-surface--cyan h-[42px] px-2.5 flex items-center gap-2 shrink-0 ${
+                    zoomPopoverPresence.isExiting
+                      ? 'hud-popover-exit pointer-events-none'
+                      : 'hud-popover-enter'
+                  }`}
                 >
                   <button
                     type="button"
@@ -1040,7 +1108,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         isPortrait={isPortrait}
         isAdmin={role === 'admin'}
         isMacroFishing={isMacroFishing}
-        profileExpanded={false}
+        profileExpanded={activePanel === 'profile'}
         zoomOpen={zoomOpen}
         worldKind={worldKind}
         connected={connected}
@@ -1056,9 +1124,13 @@ export const GameHud: React.FC<GameHudProps> = ({
         ref={centerObstaclesRef}
         className="mb-auto mt-2 sm:mt-3 flex flex-col items-center gap-2 pointer-events-none"
       >
-        {liveBuffs.length > 0 && (
-          <div className="hud-glass-surface hud-glass-surface--emerald flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1 text-[10px] font-mono-num text-[#6ee7b7]">
-            {liveBuffs.map((b) => {
+        {buffsPresence.mounted && activeBuffList.length > 0 && (
+          <div
+            className={`hud-glass-surface hud-glass-surface--emerald flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1 text-[10px] font-mono-num text-[#6ee7b7] ${
+              buffsPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+            }`}
+          >
+            {activeBuffList.map((b) => {
               const remSec = Math.max(0, Math.ceil((b.expiresAt - nowMs) / 1000));
               const m = Math.floor(remSec / 60);
               const s = String(remSec % 60).padStart(2, '0');
@@ -1071,9 +1143,13 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
-        {toastMessage && (
-          <div className="hud-glass-surface hud-glass-surface--gold text-[#fde68a] text-xs font-semibold px-3.5 py-1.5">
-            {toastMessage}
+        {toastPresence.mounted && toastPresence.renderedValue && (
+          <div
+            className={`hud-glass-surface hud-glass-surface--gold text-[#fde68a] text-xs font-semibold px-3.5 py-1.5 ${
+              toastPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+            }`}
+          >
+            {toastPresence.renderedValue}
           </div>
         )}
       </div>
@@ -1081,15 +1157,20 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Bottom Perimeter: Temporarily hidden during active fishing (WAITING -> LAND_READY) to clear space for fishing controls.
           - Portrait Mode: Toolbar anchored at the bottom (order-2) retaining full Landscape scaling; Touch Controls elevated directly on top of the toolbar (order-1, tight 4px gap).
           - Landscape Mode: Single bottom row [Left Controls (order-1)] — [Center Toolbar (order-2)] — [Right Controls (order-3)]. */}
-      {!isFishingActive && (
+      {bottomPerimeterPresence.mounted && (
       <div
         data-testid="hud-bottom-perimeter"
         data-orientation={activeOrientation}
-        className={
+        aria-hidden={bottomPerimeterPresence.isExiting}
+        className={`hud-perimeter-bar ${
           isPortrait
             ? 'flex flex-col items-stretch justify-end gap-1'
             : 'flex flex-row items-end justify-between gap-2'
-        }
+        } ${
+          bottomPerimeterPresence.isExiting
+            ? 'translate-y-20 scale-[0.97] opacity-0 pointer-events-none'
+            : 'translate-y-0 scale-100 opacity-100 hud-subview-enter'
+        }`}
       >
         {/* Center Hotbar / Toolbar (Bottom-most in Portrait [order-2], Center in Landscape [order-2]; retains identical Landscape scaling in both states) */}
         <div
@@ -1504,9 +1585,10 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Connected Inventory UI: Backpack Layer <-> Player Wardrobe Panel */}
-      {activePanel === 'backpack' && (
+      {inventoryPresence.mounted && (
         <Suspense fallback={<div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040814]/50"><HudLazyFallback label="Loading Inventory..." /></div>}>
           <InventoryDrawerModal
+            exiting={inventoryPresence.isExiting}
             isPortrait={isPortrait}
             touchEnabled={touchEnabled}
             role={role}
@@ -1531,12 +1613,13 @@ export const GameHud: React.FC<GameHudProps> = ({
         </Suspense>
       )}
 
-      {/* Player Profile Drawer Modal (opened via Top-Left Player Profile Plate) */}
-      {activePanel === 'profile' && (
-        <Suspense fallback={<div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040814]/50"><HudLazyFallback label="Loading Profile..." /></div>}>
+      {/* Player Profile Drawer Modal (kept mounted once opened for bidirectional collapse morph into nameplate) */}
+      {profileWarmMounted && (
+        <Suspense fallback={activePanel === 'profile' ? <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040814]/50"><HudLazyFallback label="Loading Profile..." /></div> : null}>
           <ProfileDrawerModal
-            expanded={true}
-            onToggleExpand={() => setActivePanel('none')}
+            hideTrigger={true}
+            expanded={activePanel === 'profile'}
+            onToggleExpand={() => togglePanel('profile')}
             isPortrait={isPortrait}
             playerId={playerId}
             playerName={playerName}
@@ -1560,16 +1643,18 @@ export const GameHud: React.FC<GameHudProps> = ({
             onClaimAchievement={onClaimAchievement}
             onEquipWearable={onEquipWearable}
             onClose={() => setActivePanel('none')}
+            drawerShellRef={drawerShellRef}
           />
         </Suspense>
       )}
 
       {/* Tile & Station Inspector Layer (hoisted outside pointer-events-none obstacle container) */}
-      {inspectInfo && (
+      {inspectPresence.mounted && activeInspectInfo && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-start justify-center pt-14 sm:pt-16">
           <Suspense fallback={null}>
             <TileInspectModal
-              inspectInfo={inspectInfo}
+              exiting={inspectPresence.isExiting}
+              inspectInfo={activeInspectInfo}
               playerId={playerId}
               role={role}
               adminWorldEdit={adminWorldEdit}
@@ -1597,43 +1682,53 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Public Player Profile Modal (opened via Wrench click on nearby player) */}
-      {publicProfile && (
+      {publicProfilePresence.mounted && activePublicProfile && (
         <div
           data-testid="public-profile-modal"
-          className="pointer-events-auto fixed inset-0 z-30 bg-[#040814]/76 flex items-center justify-center p-3"
+          onClick={(e) => {
+            if (!publicProfilePresence.isExiting && e.target === e.currentTarget) {
+              onDismissPublicProfile?.();
+            }
+          }}
+          className={`fixed inset-0 z-30 bg-[#040814]/76 flex items-center justify-center p-3 ${
+            publicProfilePresence.isExiting
+              ? 'hud-backdrop-exit pointer-events-none'
+              : 'hud-backdrop-enter pointer-events-auto'
+          }`}
         >
           <div
+            onClick={(e) => e.stopPropagation()}
             className={`w-full max-w-xs pixel-box p-3 flex flex-col gap-2.5 text-[#ecf6ff] ${
-              publicProfile.role === 'admin' ? 'hud-admin-frame' : ''
-            }`}
+              activePublicProfile.role === 'admin' ? 'hud-admin-frame' : ''
+            } ${publicProfilePresence.isExiting ? 'hud-window-exit' : 'hud-window-enter'}`}
           >
             <div
               className={`-mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2 rounded-t-[8px] border-b ${
-                publicProfile.role === 'admin'
+                activePublicProfile.role === 'admin'
                   ? 'border-[#f5b942]/45 bg-[#2a1a08]/75'
                   : 'pixel-box-header'
               }`}
             >
               <div
                 className={`rounded-[7px] px-2.5 py-1 flex-1 min-w-0 flex items-center justify-between gap-1.5 ${
-                  publicProfile.role === 'admin' ? 'hud-admin-namebox' : 'hud-metallic-player'
+                  activePublicProfile.role === 'admin' ? 'hud-admin-namebox' : 'hud-metallic-player'
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <RoleBadgeIcon
-                    kind={publicProfile.role === 'admin' ? 'admin' : 'guest'}
+                    kind={activePublicProfile.role === 'admin' ? 'admin' : 'guest'}
                     className="w-6 h-6 shrink-0"
                   />
                   <h2
                     className={`hud-nameplate-text text-[18px] font-bold tracking-tight leading-none truncate ${
-                      publicProfile.role === 'admin' ? 'text-[#fde047]' : 'text-[#ffffff]'
+                      activePublicProfile.role === 'admin' ? 'text-[#fde047]' : 'text-[#ffffff]'
                     }`}
                   >
-                    {publicProfile.playerName}
+                    {activePublicProfile.playerName}
                   </h2>
                 </div>
                 <span className="px-1.5 py-0.5 rounded-[5px] bg-[#060d1b]/90 border border-[#38bdf8]/45 text-[9px] font-bold text-[#ecf6ff] shrink-0">
-                  {publicProfile.role === 'admin' ? 'ADMIN' : 'EXPLORER'}
+                  {activePublicProfile.role === 'admin' ? 'ADMIN' : 'EXPLORER'}
                 </span>
               </div>
               <WindowCloseButton
@@ -1648,41 +1743,41 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div className="pixel-slot p-2">
                 <div className="text-[9px] text-[#7dd3fc] uppercase font-bold">Player Level</div>
                 <div className="font-mono-num font-bold text-[#ecf6ff]">
-                  LVL {formatHudNumber(publicProfile.level)}
+                  LVL {formatHudNumber(activePublicProfile.level)}
                 </div>
               </div>
               <div className="pixel-slot p-2">
                 <div className="text-[9px] text-[#7dd3fc] uppercase font-bold">Achievements</div>
                 <div className="font-mono-num font-bold text-[#fde68a]">
-                  {publicProfile.claimedAchievementsCount}/{publicProfile.totalAchievementsCount}
+                  {activePublicProfile.claimedAchievementsCount}/{activePublicProfile.totalAchievementsCount}
                 </div>
               </div>
               <div className="pixel-slot p-2">
                 <div className="text-[9px] text-[#6ee7b7] uppercase font-bold">Crop Mastery</div>
                 <div className="font-mono-num font-bold text-[#6ee7b7]">
-                  LVL {formatHudNumber(publicProfile.cropMasteryLevel)}
+                  LVL {formatHudNumber(activePublicProfile.cropMasteryLevel)}
                 </div>
               </div>
               <div className="pixel-slot p-2">
                 <div className="text-[9px] text-[#7dd3fc] uppercase font-bold">Farmablock Mastery</div>
                 <div className="font-mono-num font-bold text-[#7dd3fc]">
-                  LVL {formatHudNumber(publicProfile.farmablockMasteryLevel)}
+                  LVL {formatHudNumber(activePublicProfile.farmablockMasteryLevel)}
                 </div>
               </div>
             </div>
 
-            {publicProfile.ownedWorldName && (
+            {activePublicProfile.ownedWorldName && (
               <div className="pixel-slot p-2 flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <div className="text-[9px] text-[#96b7d8] uppercase">Personal World</div>
                   <div className="font-bold text-[#fde68a] truncate">
-                    {publicProfile.ownedWorldName}
+                    {activePublicProfile.ownedWorldName}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    onJoinWorld(publicProfile.ownedWorldName!);
+                    onJoinWorld(activePublicProfile.ownedWorldName!);
                     onDismissPublicProfile?.();
                   }}
                   className="pixel-btn pixel-btn-primary !py-1 !px-2.5 !text-[10px] shrink-0"
@@ -1692,12 +1787,12 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
             )}
 
-            {publicProfile.playerId !== playerId &&
-              !friends.some((f) => f.id === publicProfile.playerId) && (
+            {activePublicProfile.playerId !== playerId &&
+              !friends.some((f) => f.id === activePublicProfile.playerId) && (
                 <button
                   type="button"
                   onClick={() => {
-                    onFriendAction('send_request', publicProfile.playerName);
+                    onFriendAction('send_request', activePublicProfile.playerName);
                   }}
                   className="pixel-btn pixel-btn-emerald w-full !py-1.5 !text-[10px]"
                 >
@@ -1711,78 +1806,83 @@ export const GameHud: React.FC<GameHudProps> = ({
 
 
       {/* Redesigned In-Game Menu Modal (Memoized Sub-Panel) */}
-      {mode === 'paused' && (
+      {pausePresence.mounted && (
         <Suspense fallback={<div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#040814]/50"><HudLazyFallback label="Loading Menu..." /></div>}>
           <PauseMenuModal
+            exiting={pausePresence.isExiting}
             initialSection={pauseInitialSection}
-          worldName={worldName}
-          ownedWorldName={ownedWorldName}
-          playerId={playerId}
-          playerName={playerName}
-          worldOwner={worldOwner}
-          playerCount={playerCount}
-          level={level}
-          xp={xp}
-          gems={gems}
-          alterbits={alterbits}
-          pixobytes={pixobytes}
-          cropMasteryXp={cropMasteryXp}
-          cropMasteryLevel={cropMasteryLevel}
-          farmablockMasteryXp={farmablockMasteryXp}
-          farmablockMasteryLevel={farmablockMasteryLevel}
-          gameConfig={gameConfig}
-          inventory={inventory}
-          equipped={equipped}
-          stats={stats}
-          claimedAchievements={claimedAchievements}
-          friends={friends}
-          incomingRequests={incomingRequests}
-          role={role}
-          adminWorldEdit={Boolean(adminWorldEdit)}
-          friendsCount={friends.length}
-          incomingRequestsCount={incomingRequests.length}
-          showPanelView={showPanelView}
-          touchEnabled={touchEnabled}
-          muted={muted}
-          hapticsEnabled={hapticsEnabled}
-          isFullscreen={isFullscreen}
-          showGhostPreview={Boolean(showGhostPreview)}
-          showReachRing={Boolean(showReachRing)}
-          onResume={onResume}
-          onRespawn={onRespawn}
-          onOpenPanel={(panel) => {
-            if (panel === 'admin') {
-              onOpenDeveloperTools?.();
-            } else {
-              setActivePanel(panel);
-            }
-          }}
-          onOpenMarketplace={onOpenMarketplace}
-          onClaimAchievement={onClaimAchievement}
-          onEquipWearable={onEquipWearable}
-          onFriendAction={onFriendAction}
-          onJoinWorld={onJoinWorld}
-          onEnterMyWorld={onEnterMyWorld}
-          onTogglePanelView={() => setShowPanelView((v) => !v)}
-          onToggleTouch={onToggleTouch}
-          onToggleMute={onToggleMute}
-          onToggleHaptics={onToggleHaptics}
-          onToggleFullscreen={() => void toggleFullscreen()}
-          onToggleGhostPreview={onToggleGhostPreview}
-          onToggleReachRing={onToggleReachRing}
-          onToggleAdminWorldEdit={onToggleAdminWorldEdit}
-          onOpenLeaderboard={onOpenLeaderboard}
-          onReturnToHub={onReturnToHub}
-          onLeaveWorld={onLeaveWorld}
+            worldName={worldName}
+            ownedWorldName={ownedWorldName}
+            playerId={playerId}
+            playerName={playerName}
+            worldOwner={worldOwner}
+            playerCount={playerCount}
+            level={level}
+            xp={xp}
+            gems={gems}
+            alterbits={alterbits}
+            pixobytes={pixobytes}
+            cropMasteryXp={cropMasteryXp}
+            cropMasteryLevel={cropMasteryLevel}
+            farmablockMasteryXp={farmablockMasteryXp}
+            farmablockMasteryLevel={farmablockMasteryLevel}
+            gameConfig={gameConfig}
+            inventory={inventory}
+            equipped={equipped}
+            stats={stats}
+            claimedAchievements={claimedAchievements}
+            friends={friends}
+            incomingRequests={incomingRequests}
+            role={role}
+            adminWorldEdit={Boolean(adminWorldEdit)}
+            friendsCount={friends.length}
+            incomingRequestsCount={incomingRequests.length}
+            showPanelView={showPanelView}
+            touchEnabled={touchEnabled}
+            muted={muted}
+            hapticsEnabled={hapticsEnabled}
+            isFullscreen={isFullscreen}
+            showGhostPreview={Boolean(showGhostPreview)}
+            showReachRing={Boolean(showReachRing)}
+            onResume={onResume}
+            onRespawn={onRespawn}
+            onOpenPanel={(panel) => {
+              if (panel === 'admin') {
+                onOpenDeveloperTools?.();
+              } else {
+                setActivePanel(panel);
+              }
+            }}
+            onOpenMarketplace={onOpenMarketplace}
+            onClaimAchievement={onClaimAchievement}
+            onEquipWearable={onEquipWearable}
+            onFriendAction={onFriendAction}
+            onJoinWorld={onJoinWorld}
+            onEnterMyWorld={onEnterMyWorld}
+            onTogglePanelView={() => setShowPanelView((v) => !v)}
+            onToggleTouch={onToggleTouch}
+            onToggleMute={onToggleMute}
+            onToggleHaptics={onToggleHaptics}
+            onToggleFullscreen={() => void toggleFullscreen()}
+            onToggleGhostPreview={onToggleGhostPreview}
+            onToggleReachRing={onToggleReachRing}
+            onToggleAdminWorldEdit={onToggleAdminWorldEdit}
+            onOpenLeaderboard={onOpenLeaderboard}
+            onReturnToHub={onReturnToHub}
+            onLeaveWorld={onLeaveWorld}
           />
         </Suspense>
       )}
 
       {/* WorldCore Lv.7 Vaultbox Interactive Placement Prompt */}
-      {vaultboxPlacementActive && (
+      {vaultboxBannerPresence.mounted && (
         <div
           data-testid="vaultbox-placement-banner"
-          className="pointer-events-auto fixed top-16 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--emerald px-3.5 py-2 flex items-center gap-3"
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--emerald px-3.5 py-2 flex items-center gap-3 ${
+            vaultboxBannerPresence.isExiting
+              ? 'hud-pill-exit pointer-events-none'
+              : 'hud-pill-enter pointer-events-auto'
+          }`}
         >
           <span className="text-xs font-bold text-[#6ee7b7]">
             {currentWorld && isHomeworldV2(currentWorld)
@@ -1803,10 +1903,14 @@ export const GameHud: React.FC<GameHudProps> = ({
 
 
       {/* Matteragen Atomic Relocation Interactive Prompt */}
-      {matteragenRelocateActive && (
+      {relocateBannerPresence.mounted && (
         <div
           data-testid="matteragen-relocate-banner"
-          className="pointer-events-auto fixed top-16 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--emerald px-3.5 py-2 flex items-center gap-3"
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--emerald px-3.5 py-2 flex items-center gap-3 ${
+            relocateBannerPresence.isExiting
+              ? 'hud-pill-exit pointer-events-none'
+              : 'hud-pill-enter pointer-events-auto'
+          }`}
         >
           <span className="text-xs font-bold text-[#5eead4]">
             Tap any highlighted emerald tile to relocate Matteragen (preserves all upgrades)
@@ -1823,10 +1927,12 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Watering Can Charge Pill */}
-      {selectedItemId === ITEM_IDS.POND_WATERING_CAN && mode === 'playing' && (
+      {wateringPillPresence.mounted && (
         <div
           data-testid="watering-can-pill"
-          className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--cyan flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-[#e0f2fe]"
+          className={`pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--cyan flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-[#e0f2fe] ${
+            wateringPillPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+          }`}
         >
           <PixelWaterDropIcon className="w-3.5 h-3.5 shrink-0" />
           <span className="font-mono-num tabular-nums">
@@ -1839,13 +1945,14 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Pond Rod Bait Selector Pill */}
-      {isPondRodItemId(selectedItemId) &&
-        mode === 'playing' &&
-        (!fishingSnapshot || fishingSnapshot.phase === 'IDLE_READY') &&
-        !caughtFishSummary && (
+      {baitPillPresence.mounted && (
           <div
             data-testid="rod-bait-pill"
-            className="pointer-events-auto fixed bottom-24 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--cyan flex items-center gap-1.5 px-2.5 py-1.5 max-w-[94vw] overflow-x-auto text-[11px] font-bold text-[#e0f2fe]"
+            className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-30 hud-glass-surface hud-glass-surface--cyan flex items-center gap-1.5 px-2.5 py-1.5 max-w-[94vw] overflow-x-auto text-[11px] font-bold text-[#e0f2fe] ${
+              baitPillPresence.isExiting
+                ? 'hud-pill-exit pointer-events-none'
+                : 'hud-pill-enter pointer-events-auto'
+            }`}
           >
             <span className="text-[10px] uppercase tracking-wider text-cyan-200/80 pr-1 shrink-0">
               Bait:
@@ -1927,33 +2034,35 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Compact Leap-Apex Catch Card (fallback only when rich showcase modal is not active) */}
-      {!caughtFishSummary && pondCatchCard && onDismissPondCatchCard && (
-        <FishingCatchCard data={pondCatchCard} onDismiss={onDismissPondCatchCard} />
+      {pondCatchPresence.mounted && activePondCatch && onDismissPondCatchCard && (
+        <FishingCatchCard
+          data={activePondCatch}
+          exiting={pondCatchPresence.isExiting}
+          onDismiss={onDismissPondCatchCard}
+        />
       )}
 
       {/* Smart Context Pill (zero-jitter proximity hint for nearby machines/World Core) */}
-      {mode === 'playing' &&
-        !isFishingActive &&
-        activePanel === 'none' &&
-        !inspectInfo &&
-        nearbyPrompt && (
+      {contextPillPresence.mounted && activeContextPrompt && (
           <div
             data-testid="hud-context-pill"
             className={`fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-1.5 rounded-full hud-glass-surface flex items-center gap-2 shadow-lg whitespace-nowrap ${
-              nearbyPrompt.tone === 'emerald'
+              contextPillPresence.isExiting ? 'hud-pill-exit' : 'hud-pill-enter'
+            } ${
+              activeContextPrompt.tone === 'emerald'
                 ? 'border-[#34d399]/70 text-[#ecfdf5]'
-                : nearbyPrompt.tone === 'amber'
+                : activeContextPrompt.tone === 'amber'
                   ? 'border-[#fbbf24]/70 text-[#fef3c7]'
-                  : nearbyPrompt.tone === 'violet'
+                  : activeContextPrompt.tone === 'violet'
                     ? 'border-[#c084fc]/70 text-[#f3e8ff]'
                     : 'border-[#38bdf8]/70 text-[#e0f2fe]'
             }`}
           >
             <span className="w-2 h-2 rounded-full bg-current shrink-0" />
             <span className="text-[11px] font-pixel font-bold uppercase tracking-wider">
-              {nearbyPrompt.label}
+              {activeContextPrompt.label}
             </span>
-            <span className="text-[11px] text-white/75">· {nearbyPrompt.action}</span>
+            <span className="text-[11px] text-white/75">· {activeContextPrompt.action}</span>
           </div>
         )}
       {dungeonSnapshot && (

@@ -281,6 +281,8 @@ export interface AuthUserProfile {
   wateringCanCharges?: number;
   anglerMasteryLevel?: number;
   anglerMasteryXp?: number;
+  voidMasteryXp?: number;
+  voidMasteryLevel?: number;
   isTestingAccount?: boolean;
   serverInfo?: ServerIdentityInfo;
 }
@@ -735,6 +737,15 @@ export type ClientMessagePayload =
     }
   | { type: 'use_door'; tx: number; ty: number }
   | { type: 'nexus_teleport'; targetX: number; targetY: number; label?: string }
+  | {
+      type: 'complete_void_dungeon';
+      victory: boolean;
+      voidCoins: number;
+      voidXp: number;
+      floorsCleared: number;
+      enemiesDefeated: number;
+      txId?: string;
+    }
   | { type: 'admin_list_entities' }
   | {
       type: 'admin_teleport_entity';

@@ -12,7 +12,24 @@ import {
   DEFAULT_HOTBAR_LENGTH,
 } from './components/hud/hotbarAssign.ts';
 import { createTransactionId, GameActionsProvider } from './contexts/GameActionsContext.tsx';
+import { AuthTransitionOverlay } from './components/AuthTransitionOverlay.tsx';
+import { WorldTransitionOverlay } from './components/WorldTransitionOverlay.tsx';
+import { GlobalTapVfxOverlay } from './components/ui/GlobalTapVfxOverlay.tsx';
+import { useAnimatedPresence } from './components/ui/useAnimatedPresence.ts';
 import { createFishingAudioHooks, soundEngine } from './game/audio.ts';
+import {
+  AuthTransitionController,
+  type AuthTransitionSnapshot,
+} from './game/core/authTransitionController.ts';
+import {
+  WorldTransitionController,
+  type WorldTransitionSnapshot,
+} from './game/core/worldTransitionController.ts';
+import {
+  applyReducedMotionDocumentFlag,
+  isEffectiveReducedMotion,
+  subscribeReducedMotionChange,
+} from './game/postfx/qualityConfig.ts';
 import { ITEM_IDS, type PlayerStatKey } from './game/catalog.ts';
 import { TILE_SIZE } from './game/constants.ts';
 import {
@@ -351,6 +368,29 @@ export function App() {
   const [adminWorldEdit, setAdminWorldEdit] = useState<boolean>(false);
   const [devPanelOpen, setDevPanelOpen] = useState<boolean>(false);
   const [frameMetrics, setFrameMetrics] = useState<FrameMetrics | null>(null);
+  const [canvasRevealing, setCanvasRevealing] = useState<boolean>(false);
+  const bootPresence = useAnimatedPresence(stage === 'booting', { exitMs: 320 });
+
+  const worldTransitionRef = useRef<WorldTransitionController | null>(null);
+  if (!worldTransitionRef.current) {
+    worldTransitionRef.current = new WorldTransitionController();
+  }
+  const authTransitionRef = useRef<AuthTransitionController | null>(null);
+  if (!authTransitionRef.current) {
+    authTransitionRef.current = new AuthTransitionController();
+  }
+  const [worldTransitionSnap, setWorldTransitionSnap] = useState<WorldTransitionSnapshot>(() =>
+    worldTransitionRef.current!.getSnapshot()
+  );
+  const [authTransitionSnap, setAuthTransitionSnap] = useState<AuthTransitionSnapshot>(() =>
+    authTransitionRef.current!.getSnapshot()
+  );
+  const pendingWorldActionRef = useRef<
+    | { runId: number; kind: 'enter'; target: string }
+    | { runId: number; kind: 'exit'; tab: HubPageId }
+    | null
+  >(null);
+  const canvasRevealTimerRef = useRef<number | null>(null);
 
   // Refs to avoid stale closures inside engine/socket callbacks
   const stageRef = useRef<AppStage>(stage);
@@ -527,6 +567,145 @@ export function App() {
       }
     }
   }, [showFpsHz, stage]);
+
+  // Sync reducedMotion document attribute on boot & OS preference changes
+  useEffect(() => {
+    applyReducedMotionDocumentFlag();
+    return subscribeReducedMotionChange(() => {});
+  }, []);
+
+  // Wire WorldTransitionController & AuthTransitionController callbacks
+  useEffect(() => {
+    const wCtrl = worldTransitionRef.current!;
+    wCtrl.setCallbacks({
+      onPhaseChange: (_prev, nextPhase, snap) => {
+        if (nextPhase === 'closing') {
+          soundEngine.worldShutterClose(snap.mode === 'leave_to_hub');
+        } else if (nextPhase === 'holding') {
+          soundEngine.worldShutterReadyPulse();
+        } else if (nextPhase === 'finishing_open') {
+          soundEngine.worldShutterOpen(snap.mode === 'leave_to_hub');
+        }
+      },
+      onOpaqueSealReached: (runId, mode) => {
+        const action = pendingWorldActionRef.current;
+        if (!action || action.runId !== runId) return;
+        if (mode === 'enter_world' && action.kind === 'enter') {
+          socketRef.current?.joinWorld(action.target);
+        } else if (mode === 'leave_to_hub' && action.kind === 'exit') {
+          setHubInitialTab(action.tab);
+          setInspectInfo(null);
+          setVaultboxPlacementActive(false);
+          setMatteragenRelocateActive(false);
+          engineRef.current?.setVaultboxPlacementMode(false);
+          engineRef.current?.setMatteragenRelocateMode(null);
+          engineRef.current?.setMode('title');
+          socketRef.current?.leaveWorld();
+          void localVirtualServer.flush().then(() => hydrateFromSnapshot());
+          setStage('hub');
+
+          let marked = false;
+          const markPainted = () => {
+            if (marked) return;
+            marked = true;
+            wCtrl.markClientPreloadPainted(runId);
+          };
+          requestAnimationFrame(() => requestAnimationFrame(markPainted));
+          window.setTimeout(markPainted, 120);
+        }
+      },
+      onComplete: (_runId, mode) => {
+        pendingWorldActionRef.current = null;
+        if (mode === 'enter_world') {
+          setCanvasRevealing(true);
+          if (canvasRevealTimerRef.current !== null) {
+            window.clearTimeout(canvasRevealTimerRef.current);
+          }
+          canvasRevealTimerRef.current = window.setTimeout(() => {
+            setCanvasRevealing(false);
+            canvasRevealTimerRef.current = null;
+          }, 500);
+        }
+      },
+      onAbortComplete: () => {
+        pendingWorldActionRef.current = null;
+      },
+    });
+
+    const aCtrl = authTransitionRef.current!;
+    aCtrl.setCallbacks({
+      onPhaseChange: (_prev, nextPhase, snap) => {
+        if (nextPhase === 'launching') {
+          soundEngine.authLaunchIgnite(snap.runId);
+        } else if (nextPhase === 'accelerating') {
+          soundEngine.authAccelSurge();
+        } else if (nextPhase === 'high_speed_hold') {
+          soundEngine.startAuthWarpBed();
+        } else if (nextPhase === 'decelerating') {
+          soundEngine.authDecelSweep();
+        } else if (nextPhase === 'second_shift') {
+          soundEngine.authHexFoldShift();
+        } else if (nextPhase === 'stabilising') {
+          soundEngine.authArrivalSettle(snap.runId);
+        } else if (nextPhase === 'aborting') {
+          soundEngine.authFailureRewind(snap.runId);
+        }
+      },
+      onRequestMountHub: (runId) => {
+        setStage('hub');
+        let confirmed = false;
+        const confirmMounted = () => {
+          if (confirmed) return;
+          confirmed = true;
+          aCtrl.confirmHubMountedAndPainted(runId, performance.now());
+        };
+        requestAnimationFrame(() => requestAnimationFrame(confirmMounted));
+        window.setTimeout(confirmMounted, 140);
+      },
+      onFatalHubPrepExit: () => {
+        soundEngine.stopAllAuthTransitionAudio();
+      },
+    });
+
+    return () => {
+      soundEngine.stopAllAuthTransitionAudio();
+      if (canvasRevealTimerRef.current !== null) {
+        window.clearTimeout(canvasRevealTimerRef.current);
+      }
+    };
+  }, [hydrateFromSnapshot]);
+
+  // Step active WorldTransitionController on animation frames
+  useEffect(() => {
+    if (!worldTransitionSnap.isActive) return;
+    const ctrl = worldTransitionRef.current!;
+    let rafId = 0;
+    const tick = () => {
+      const next = ctrl.step(performance.now());
+      setWorldTransitionSnap(next);
+      if (next.isActive) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [worldTransitionSnap.isActive]);
+
+  // Step active AuthTransitionController on animation frames
+  useEffect(() => {
+    if (!authTransitionSnap.isActive) return;
+    const ctrl = authTransitionRef.current!;
+    let rafId = 0;
+    const tick = () => {
+      const next = ctrl.advance(performance.now());
+      setAuthTransitionSnap(next);
+      if (next.isActive) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [authTransitionSnap.isActive]);
 
   // Flush local IndexedDB save when app/tab hides
   useEffect(() => {
@@ -987,6 +1166,33 @@ export function App() {
           }
           engineRef.current?.setMode('playing');
           setStage('playing');
+
+          const wCtrl = worldTransitionRef.current;
+          if (wCtrl && wCtrl.isActive()) {
+            const activeRunId = wCtrl.getActiveRunId();
+            wCtrl.markWorldJoined(activeRunId, {
+              targetName: msg.world.name,
+              ownerName: curProfile?.username ?? null,
+              ownerKnown: true,
+            });
+            let painted = false;
+            const markPainted = () => {
+              if (painted) return;
+              painted = true;
+              wCtrl.markClientPreloadPainted(activeRunId);
+            };
+            requestAnimationFrame(() => requestAnimationFrame(markPainted));
+            window.setTimeout(markPainted, 200);
+          } else {
+            setCanvasRevealing(true);
+            if (canvasRevealTimerRef.current !== null) {
+              window.clearTimeout(canvasRevealTimerRef.current);
+            }
+            canvasRevealTimerRef.current = window.setTimeout(() => {
+              setCanvasRevealing(false);
+              canvasRevealTimerRef.current = null;
+            }, 500);
+          }
           break;
         }
         case 'world_resized': {
@@ -1080,6 +1286,9 @@ export function App() {
           break;
         }
         case 'world_error': {
+          if (worldTransitionRef.current?.isActive()) {
+            worldTransitionRef.current.abortCurrentTransition();
+          }
           showToast(msg.message);
           pushSystemLog(msg.message, 'ruby');
           break;
@@ -1138,12 +1347,25 @@ export function App() {
     async (explorerName: string, worldName: string) => {
       setSetupSubmitting(true);
       setSetupError(null);
+      const aCtrl = authTransitionRef.current!;
+      const runId = aCtrl.beginLaunch(
+        'register',
+        performance.now(),
+        isEffectiveReducedMotion()
+      );
+      if (runId !== null) {
+        setAuthTransitionSnap(aCtrl.getSnapshot());
+      }
       try {
         const res = await localVirtualServer.createInitialProfileAndWorld(
           explorerName,
           worldName
         );
         if (!res.ok) {
+          if (runId !== null) {
+            aCtrl.markAuthFailed(runId, performance.now());
+            setAuthTransitionSnap(aCtrl.getSnapshot());
+          }
           setSetupError(res.error);
           return;
         }
@@ -1152,7 +1374,12 @@ export function App() {
         setGameConfig(res.gameConfig);
         setWorldSummaries(localVirtualServer.listWorldSummaries());
         connectLocalSocket();
-        setStage('hub');
+        if (runId !== null) {
+          aCtrl.markAuthSucceeded(runId);
+          aCtrl.markHubPrepReady(runId);
+        } else {
+          setStage('hub');
+        }
         showToast(`Created ${res.world.name}!`);
       } finally {
         setSetupSubmitting(false);
@@ -1165,7 +1392,18 @@ export function App() {
     (worldName: string) => {
       soundEngine.uiClick();
       const target = worldName || currentWorld?.name || profile?.ownedWorldName || 'SANCTUARY';
-      socketRef.current?.joinWorld(target);
+      const wCtrl = worldTransitionRef.current!;
+      if (wCtrl.isActive()) return;
+      const runId = wCtrl.startEnterWorld(
+        {
+          targetName: target,
+          originName: currentWorld?.name ?? null,
+        },
+        performance.now(),
+        { reducedMotion: isEffectiveReducedMotion() }
+      );
+      pendingWorldActionRef.current = { runId, kind: 'enter', target };
+      setWorldTransitionSnap(wCtrl.getSnapshot());
     },
     [currentWorld?.name, profile?.ownedWorldName]
   );
@@ -1173,18 +1411,17 @@ export function App() {
   const returnToHubTab = useCallback(
     (tab: HubPageId) => {
       soundEngine.uiClick();
-      setHubInitialTab(tab);
-      setInspectInfo(null);
-      setVaultboxPlacementActive(false);
-      setMatteragenRelocateActive(false);
-      engineRef.current?.setVaultboxPlacementMode(false);
-      engineRef.current?.setMatteragenRelocateMode(null);
-      engineRef.current?.setMode('title');
-      socketRef.current?.leaveWorld();
-      void localVirtualServer.flush().then(() => hydrateFromSnapshot());
-      setStage('hub');
+      const wCtrl = worldTransitionRef.current!;
+      if (wCtrl.isActive()) return;
+      const runId = wCtrl.startLeaveToHub(
+        currentWorld?.name ?? 'WORLD',
+        performance.now(),
+        { reducedMotion: isEffectiveReducedMotion() }
+      );
+      pendingWorldActionRef.current = { runId, kind: 'exit', tab };
+      setWorldTransitionSnap(wCtrl.getSnapshot());
     },
-    [hydrateFromSnapshot]
+    [currentWorld?.name]
   );
 
   const handleReturnToHub = useCallback(() => returnToHubTab('overview'), [returnToHubTab]);
@@ -1295,12 +1532,31 @@ export function App() {
   const handleImportBackup = useCallback(
     async (jsonText: string): Promise<{ ok: boolean; message: string }> => {
       setSetupSubmitting(true);
+      const fromSetup = stageRef.current === 'setup';
+      const aCtrl = authTransitionRef.current!;
+      const runId = fromSetup
+        ? aCtrl.beginLaunch('login', performance.now(), isEffectiveReducedMotion())
+        : null;
+      if (runId !== null) {
+        setAuthTransitionSnap(aCtrl.getSnapshot());
+      }
       try {
         const res = await localVirtualServer.importSoloBackup(jsonText);
-        if (!res.ok) return { ok: false, message: res.error };
+        if (!res.ok) {
+          if (runId !== null) {
+            aCtrl.markAuthFailed(runId, performance.now());
+            setAuthTransitionSnap(aCtrl.getSnapshot());
+          }
+          return { ok: false, message: res.error };
+        }
         await hydrateFromSnapshot();
         connectLocalSocket();
-        setStage('hub');
+        if (runId !== null) {
+          aCtrl.markAuthSucceeded(runId);
+          aCtrl.markHubPrepReady(runId);
+        } else {
+          setStage('hub');
+        }
         const msg = res.migratedFromLegacy
           ? `Migrated & restored ${res.summary.worldName}!`
           : `Restored ${res.summary.worldName}!`;
@@ -1827,14 +2083,28 @@ export function App() {
       {/* Persistent full-bleed Canvas2D world viewport */}
       <div
         ref={canvasHostRef}
-        className={`fixed inset-0 w-full h-full ${
+        className={`fixed inset-0 w-full h-full transition-opacity duration-200 ${
           stage === 'playing' || stage === 'paused' ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
+        } ${canvasRevealing ? 'world-canvas-reveal' : ''}`}
       />
 
-      {stage === 'booting' && (
-        <div className="fixed inset-0 flex items-center justify-center bg-[#040814] text-[#96b7d8] font-pixel text-xs">
-          Loading local sanctuary...
+      {bootPresence.mounted && (
+        <div
+          className={`fixed inset-0 z-[90] flex items-center justify-center bg-[#040814] p-4 ${
+            bootPresence.isExiting ? 'boot-curtain-exit' : 'alteria-screen-enter'
+          }`}
+        >
+          <div className="w-full max-w-[290px] rounded-[12px] border border-sky-400/35 bg-[#081226]/95 px-5 py-5 text-center shadow-[0_0_32px_rgba(56,189,248,0.18)] flex flex-col items-center gap-3">
+            <div className="font-pixel text-sm uppercase tracking-[0.18em] text-sky-200 ui-text-glow">
+              Alteria
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-slate-950/90 border border-sky-400/20">
+              <div className="loading-shimmer-bar" />
+            </div>
+            <span className="font-pixel text-[11px] tracking-wider text-[#96b7d8]">
+              Opening local sanctuary...
+            </span>
+          </div>
         </div>
       )}
 
@@ -2040,7 +2310,7 @@ export function App() {
         </GameActionsProvider>
       )}
 
-      {developerModeEnabled && devPanelOpen && profile && (
+      {developerModeEnabled && profile && (
         <DeveloperToolPanelModal
           open={devPanelOpen}
           inWorld={stage === 'playing' || stage === 'paused'}
@@ -2062,6 +2332,13 @@ export function App() {
           onRespawn={stage === 'playing' || stage === 'paused' ? handleRespawn : undefined}
         />
       )}
+
+      <GlobalTapVfxOverlay />
+      <WorldTransitionOverlay snapshot={worldTransitionSnap} orientation={orientation} />
+      <AuthTransitionOverlay
+        controller={authTransitionRef.current!}
+        snapshot={authTransitionSnap}
+      />
     </div>
   );
 }

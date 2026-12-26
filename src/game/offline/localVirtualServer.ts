@@ -101,6 +101,7 @@ import {
   shiftHomeworldEntities,
   type MatteragenUpgradeTrack,
 } from '../homeworld.ts';
+import { voidMasteryXpForNextLevel } from '../dungeon/dungeonCatalog.ts';
 import {
   GATEWAY_KEY_SPECS,
   formatGatewayDuration,
@@ -1286,6 +1287,35 @@ export class LocalVirtualServer {
     }
     if (msg.type === "claim_matteragen") {
       await handleClaimMatteragen(host, profile, world, msg.tx, msg.ty, msg);
+      return;
+    }
+
+    if (msg.type === 'complete_void_dungeon') {
+      if (msg.victory && msg.voidCoins > 0) {
+        let existingSlot = profile.inventory.find((s) => s.itemId === ITEM_IDS.VOID_COIN);
+        if (existingSlot) {
+          existingSlot.qty += msg.voidCoins;
+        } else {
+          const emptySlotIndex = profile.inventory.findIndex((s) => s.qty <= 0);
+          if (emptySlotIndex >= 0) {
+            profile.inventory[emptySlotIndex] = { itemId: ITEM_IDS.VOID_COIN, qty: msg.voidCoins };
+          } else {
+            profile.inventory.push({ itemId: ITEM_IDS.VOID_COIN, qty: msg.voidCoins });
+          }
+        }
+      }
+      if (msg.voidXp > 0) {
+        profile.voidMasteryXp = (profile.voidMasteryXp ?? 0) + msg.voidXp;
+        let vLevel = profile.voidMasteryLevel ?? 1;
+        while (vLevel < 10 && profile.voidMasteryXp >= voidMasteryXpForNextLevel(vLevel)) {
+          profile.voidMasteryXp -= voidMasteryXpForNextLevel(vLevel);
+          vLevel += 1;
+        }
+        profile.voidMasteryLevel = vLevel;
+      }
+      await this.persistProfile();
+      this.emitProfile(msg.victory ? `Cleared Void Tower! Earned ${msg.voidCoins} Void Coins & ${msg.voidXp} Void XP.` : 'Dungeon run ended.');
+      this.sendAck(msg, true);
       return;
     }
 
