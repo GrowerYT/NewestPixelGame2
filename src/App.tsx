@@ -74,6 +74,9 @@ import {
 } from './game/fishingReelerMath.ts';
 import type { PondCatchCardData } from './components/hud/FishingCatchCard.tsx';
 import type { CaughtFishSummary } from './components/hud/FishingMinigameHud.tsx';
+import { generateVoidTowerDungeon } from './game/dungeon/dungeonGenerator.ts';
+import type { DungeonHudSnapshot } from './game/dungeon/dungeonSimulation.ts';
+import { getActiveGatewayState } from './game/gatewayCatalog.ts';
 import { isWearableHandTool } from './game/rules.ts';
 import type { WorldState } from './game/worldGen.ts';
 
@@ -398,6 +401,9 @@ export function App() {
   const handleFishingActionPressRef = useRef<() => void>(() => {});
   const handleFishingCancelWaitingRef = useRef<() => void>(() => {});
   const handleReturnToHubRef = useRef<() => void>(() => {});
+  const handleEnterVoidDungeonRef = useRef<() => void>(() => {});
+  const homeworldReturnNameRef = useRef<string | null>(null);
+  const [dungeonSnapshot, setDungeonSnapshot] = useState<DungeonHudSnapshot | null>(null);
 
   const showToast = useCallback((text: string, durationMs = 2800) => {
     setToastMessage(text);
@@ -611,6 +617,11 @@ export function App() {
         socketRef.current?.send({ type: 'use_door', tx, ty });
       },
       onUseEntrancePortal: () => {
+        const activeGw = getActiveGatewayState(worldRef.current, Date.now());
+        if (activeGw?.destinationId === 'void_tower') {
+          handleEnterVoidDungeonRef.current();
+          return;
+        }
         handleReturnToHubRef.current();
       },
       onPlaceWorldCoreVaultbox: (tx, ty) => {
@@ -1178,6 +1189,56 @@ export function App() {
 
   const handleReturnToHub = useCallback(() => returnToHubTab('overview'), [returnToHubTab]);
   handleReturnToHubRef.current = handleReturnToHub;
+
+  const handleEnterVoidDungeon = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    homeworldReturnNameRef.current = worldRef.current?.name ?? 'HOME';
+    socketRef.current?.send({
+      type: 'tile_action',
+      kind: 'dungeon_enter_gateway',
+      tx: 0,
+      ty: 0,
+      payload: {},
+    });
+    const generated = generateVoidTowerDungeon();
+    engine.startDungeonRun(generated, profileRef.current?.equipped, (snap) => {
+      setDungeonSnapshot(snap);
+    });
+    setStage('playing');
+    showToast('Entered Void Tower Dungeon! Clear all 6 floors to reach the Summit Exit.');
+  }, [showToast]);
+  handleEnterVoidDungeonRef.current = handleEnterVoidDungeon;
+
+  const handleUseDungeonPotion = useCallback((slotIndex: number) => {
+    engineRef.current?.useDungeonPotion(slotIndex);
+  }, []);
+
+  const handleRetreatDungeon = useCallback(() => {
+    engineRef.current?.retreatDungeonRun();
+  }, []);
+
+  const handleFinishDungeonSummary = useCallback(() => {
+    const snap = dungeonSnapshot;
+    if (snap) {
+      socketRef.current?.send({
+        type: 'tile_action',
+        kind: 'dungeon_complete',
+        tx: 0,
+        ty: 0,
+        payload: {
+          victory: snap.status === 'victory',
+          voidCoins: snap.pooledVoidCoins,
+          voidXp: snap.pooledVoidXp,
+        },
+      });
+    }
+    engineRef.current?.endDungeonRun();
+    setDungeonSnapshot(null);
+    const homeName = homeworldReturnNameRef.current ?? 'HOME';
+    socketRef.current?.send({ type: 'join_world', worldName: homeName });
+  }, [dungeonSnapshot]);
+
   const handleOpenHubMarketplace = useCallback(
     () => returnToHubTab('marketplace'),
     [returnToHubTab]
@@ -1879,6 +1940,10 @@ export function App() {
             onFishingJig={handleFishingJig}
             onSubscribeFishingFrame={handleSubscribeFishingFrame}
             nearbyPrompt={nearbyPrompt}
+            dungeonSnapshot={dungeonSnapshot}
+            onUseDungeonPotion={handleUseDungeonPotion}
+            onRetreatDungeon={handleRetreatDungeon}
+            onFinishDungeonSummary={handleFinishDungeonSummary}
             caughtFishSummary={caughtFishSummary}
             onDismissCaughtFish={() => setCaughtFishSummary(null)}
             pondCatchCard={pondCatchCard}

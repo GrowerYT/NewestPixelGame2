@@ -34,9 +34,9 @@ export const GATEWAY_KEY_SPECS: Record<number, GatewayKeySpec> = {
     destinationName: 'Void Tower Dungeon',
     themeHex: '#a855f7',
     secondaryHex: '#38bdf8',
-    durationMs: 15 * 60_000,
+    durationMs: 2 * 60_000,
     description:
-      'Attunes the Entrance Portal to a 6-floor procedural Void Tower. Consumed on entry.',
+      'Attunes the Entrance Portal to a 6-floor procedural Void Tower (2m window, consumed on entry).',
   },
 };
 

@@ -457,6 +457,12 @@ export interface TileActionPayloadMap {
   gateway_activate: {
     keyItemId: number;
   };
+  dungeon_enter_gateway: Record<string, never>;
+  dungeon_complete: {
+    victory: boolean;
+    voidCoins: number;
+    voidXp: number;
+  };
 }
 
 export type TileActionKind = keyof TileActionPayloadMap;

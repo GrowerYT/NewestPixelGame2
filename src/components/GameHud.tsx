@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Store } from 'lucide-react';
+import { DungeonHud } from './hud/DungeonHud.tsx';
+import type { DungeonHudSnapshot } from '../game/dungeon/dungeonSimulation.ts';
 import {
   getItemDef,
   ITEM_IDS,
@@ -239,6 +241,10 @@ interface GameHudProps {
     action: string;
     tone: 'cyan' | 'emerald' | 'amber' | 'violet';
   } | null;
+  dungeonSnapshot?: DungeonHudSnapshot | null;
+  onUseDungeonPotion?: (slotIndex: number) => void;
+  onRetreatDungeon?: () => void;
+  onFinishDungeonSummary?: () => void;
   caughtFishSummary?: CaughtFishSummary | null;
   onDismissCaughtFish?: () => void;
   onExitMineShaft: () => void;
@@ -445,6 +451,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   onFishingJig,
   onSubscribeFishingFrame,
   nearbyPrompt = null,
+  dungeonSnapshot = null,
+  onUseDungeonPotion,
+  onRetreatDungeon,
+  onFinishDungeonSummary,
   caughtFishSummary = null,
   onDismissCaughtFish,
   onExitMineShaft,
@@ -1946,6 +1956,14 @@ export const GameHud: React.FC<GameHudProps> = ({
             <span className="text-[11px] text-white/75">· {nearbyPrompt.action}</span>
           </div>
         )}
+      {dungeonSnapshot && (
+        <DungeonHud
+          snapshot={dungeonSnapshot}
+          onUsePotion={(idx) => onUseDungeonPotion?.(idx)}
+          onRetreat={() => onRetreatDungeon?.()}
+          onFinishSummary={() => onFinishDungeonSummary?.()}
+        />
+      )}
     </div>
   );
 };

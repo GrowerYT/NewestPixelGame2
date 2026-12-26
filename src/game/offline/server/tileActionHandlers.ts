@@ -1044,6 +1044,42 @@ export async function handleTileActionMessage(
         return true;
       }
 
+      if (kind === 'dungeon_enter_gateway') {
+        const active = getActiveGatewayState(world, Date.now());
+        if (!active || active.destinationId !== 'void_tower') {
+          host.sendAck(msg, false, 'No active Void Tower gateway.');
+          return true;
+        }
+        world.activeGateway = null;
+        world.revision += 1;
+        await host.persistWorld();
+        host.emitHomeworldState(world, 'Entered Void Tower Dungeon!');
+        host.sendAck(msg, true);
+        return true;
+      }
+
+      if (kind === 'dungeon_complete') {
+        const { victory, voidCoins } = payload as {
+          victory?: boolean;
+          voidCoins?: number;
+          voidXp?: number;
+        };
+        if (victory === true) {
+          const coinQty = Math.max(0, Math.floor(Number(voidCoins) || 0));
+          if (coinQty > 0) {
+            host.addInventory(profile, ITEM_IDS.VOID_COIN, coinQty);
+          }
+          await host.persistProfile();
+          host.emitProfile(
+            coinQty > 0
+              ? `Void Tower Cleared! Earned ${coinQty} Void Coins.`
+              : 'Void Tower Cleared!'
+          );
+        }
+        host.sendAck(msg, true);
+        return true;
+      }
+
       host.sendAck(msg, true);
       return true;
     }

@@ -351,7 +351,7 @@ export const VOID_DUNGEON_ITEMS: ItemDefinition[] = [
     colorAccent: '#fef08a',
     drops: [],
     description:
-      'First Gateway Panel consumable key. Attunes the Entrance Portal to a 6-floor procedural Void Tower Dungeon (15m window, consumed on entry).',
+      'First Gateway Panel consumable key. Attunes the Entrance Portal to a 6-floor procedural Void Tower Dungeon (2m window, consumed on entry).',
   },
   {
     id: ITEM_IDS.VOID_COIN,

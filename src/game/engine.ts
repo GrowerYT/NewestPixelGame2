@@ -108,6 +108,24 @@ import {
   type RodMkRank,
 } from './pondCatalog.ts';
 import { measurePondInfo } from './fluids.ts';
+import {
+  createDungeonRunState,
+  getDungeonHudSnapshot,
+  performPlayerDungeonAttack,
+  stepDungeonSimulation,
+  tryActivateDungeonExit,
+  useDungeonPotionSlot,
+  type DungeonHudSnapshot,
+  type DungeonRunState,
+} from './dungeon/dungeonSimulation.ts';
+import type { GeneratedVoidTower } from './dungeon/dungeonGenerator.ts';
+import { drawModularDungeonEnemy } from './dungeon/dungeonEnemyRig.ts';
+import {
+  drawDungeonCoinDrop,
+  drawDungeonLootbox,
+  drawDungeonProjectile,
+  drawDungeonTile,
+} from './dungeon/dungeonArt.ts';
 
 
 import {
@@ -1349,6 +1367,50 @@ export class BlockgroveEngine {
   private nearbyPromptCb: ((prompt: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null) => void) | null = null;
   private lastNearbyPromptId: string | null = null;
   private nextNearbyScanAtMs = 0;
+
+  private dungeonRun: DungeonRunState | null = null;
+  private onDungeonSnapshotCb: ((snap: DungeonHudSnapshot | null) => void) | null = null;
+  private lastDungeonSnapPushMs = 0;
+
+  public startDungeonRun(
+    generated: GeneratedVoidTower,
+    equipped: EquippedWearables | undefined,
+    onSnapshot: (snap: DungeonHudSnapshot | null) => void
+  ) {
+    this.dungeonRun = createDungeonRunState(generated, equipped);
+    this.onDungeonSnapshotCb = onSnapshot;
+    this.lastDungeonSnapPushMs = 0;
+    this.portalTransition = null;
+    this.loadWorld(generated.world, [], []);
+    this.body.x = generated.spawnTile.tx * TILE_SIZE;
+    this.body.y = generated.spawnTile.ty * TILE_SIZE;
+    this.body.vx = 0;
+    this.body.vy = 0;
+    this.setMode('playing');
+    onSnapshot(getDungeonHudSnapshot(this.dungeonRun));
+  }
+
+  public useDungeonPotion(slotIndex: number) {
+    if (!this.dungeonRun) return;
+    if (useDungeonPotionSlot(this.dungeonRun, slotIndex)) {
+      this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
+    }
+  }
+
+  public retreatDungeonRun() {
+    if (!this.dungeonRun || this.dungeonRun.status !== 'active') return;
+    this.dungeonRun.status = 'failed';
+    this.dungeonRun.pooledVoidCoins = 0;
+    this.dungeonRun.pooledVoidXp = 0;
+    this.dungeonRun.lastEventMessage = 'Retreated from the Void Tower. No rewards kept.';
+    this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
+  }
+
+  public endDungeonRun() {
+    this.dungeonRun = null;
+    this.onDungeonSnapshotCb?.(null);
+    this.onDungeonSnapshotCb = null;
+  }
 
   public setNearbyPromptCallback(
     cb: ((prompt: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null) => void) | null
@@ -3228,6 +3290,21 @@ export class BlockgroveEngine {
       return;
     }
 
+    if (this.dungeonRun && this.dungeonRun.status === 'active') {
+      const playerCx = this.body.x + PLAYER_WIDTH * 0.5;
+      const playerCy = this.body.y + PLAYER_HEIGHT * 0.5;
+      if (tryActivateDungeonExit(this.dungeonRun, tx, ty)) {
+        this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
+        return;
+      }
+      this.punchTimer = 0.14;
+      this.punchAnimTimer = PUNCH_ANIM_DURATION;
+      soundEngine.swingTool(activeItemId);
+      performPlayerDungeonAttack(this.dungeonRun, playerCx, playerCy, this.body.facing);
+      this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
+      return;
+    }
+
     if (activeItemId === ITEM_IDS.FIST || selectedDef?.toolKind === 'pickaxe') {
       const baseCd = this.gameConfig.mechanics.punchCooldownMs / 1000;
       const toolFactor =
@@ -3629,7 +3706,9 @@ export class BlockgroveEngine {
         this.body.walkDistance += Math.abs(this.body.vx) * dt;
         if (this.portalTransition.progress >= 1 && !this.portalTransition.triggered) {
           this.portalTransition.triggered = true;
-          this.callbacks.onUseEntrancePortal?.();
+          if (!this.dungeonRun) {
+            this.callbacks.onUseEntrancePortal?.();
+          }
         }
       } else if (this.portalTransition.progress >= 1) {
         this.portalTransition = null;
@@ -3969,6 +4048,22 @@ export class BlockgroveEngine {
     }
 
     this.stepNearbyPromptScan(nowMs);
+    if (this.dungeonRun && this.world) {
+      const prevStatus = this.dungeonRun.status;
+      stepDungeonSimulation(
+        this.dungeonRun,
+        this.world,
+        { x: this.body.x, y: this.body.y, w: PLAYER_WIDTH, h: PLAYER_HEIGHT },
+        dt
+      );
+      if (
+        this.dungeonRun.status !== prevStatus ||
+        nowMs - this.lastDungeonSnapPushMs >= 100
+      ) {
+        this.lastDungeonSnapPushMs = nowMs;
+        this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
+      }
+    }
     // Step active fishing catch pull & water-leap animations + trigger HUD modal morph handoff
     if (this.catchRevealAnims.size > 0) {
       for (const [pid, anim] of this.catchRevealAnims.entries()) {

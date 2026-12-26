@@ -12,10 +12,11 @@ import {
   type GatewayKeySpec,
 } from './gatewayCatalog.ts';
 
-test('GATEWAY_KEY_SPECS registers VOID_DUNGEON_KEY (1400) and excludes existing scrolls/keys', () => {
+test('GATEWAY_KEY_SPECS registers VOID_DUNGEON_KEY (1400) with 2-minute window and excludes existing scrolls/keys', () => {
   assert.equal(Object.keys(GATEWAY_KEY_SPECS).length, 1);
   assert.equal(isGatewayKeyItemId(1400), true);
   assert.equal(getGatewayKeySpec(1400)?.destinationId, 'void_tower');
+  assert.equal(getGatewayKeySpec(1400)?.durationMs, 2 * 60_000);
   assert.equal(isGatewayKeyItemId(123), false);
   for (const id of [810, 811, 812, 813, 814]) {
     assert.equal(isGatewayKeyItemId(id), false);
