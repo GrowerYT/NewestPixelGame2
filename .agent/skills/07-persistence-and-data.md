@@ -1,25 +1,26 @@
-# Deep Skill 07: Persistence, Firestore, PostgreSQL & Save Compatibility
+# Deep Skill 07: Solo IndexedDB Persistence, Save Hydration & Backup/Restore
 
-> Covers Skills 21–23: Firestore Modeling/Rules/Quotas, Save Versioning & Legacy Migrations, Caching & State Recovery.
+> Covers IndexedDB storage schemas, safe save migration/hydration, retired item sanitization, and portable JSON backups.
 
 ---
 
-## 1. Dual Persistence Architecture in Alteria
-Alteria maintains coordinated persistence across:
-- **Firestore (`alterbitrealmsserver-db`):** Defined in `firebase-blueprint.json` and enforced by `firestore.rules`, synced via `src/lib/firebaseSync.ts`, `src/lib/announcementFirestoreSync.ts`, and `src/lib/firebase-admin.ts`.
-  - Collections: `/users/{uid}/public/{docId}` (non-PII), `/users/{uid}/private/{docId}` (PII + wallet/inventory), `/worlds/{worldId}`, `/worlds/{worldId}/presence/{uid}`, `/admins/{uid}`, `/fishing_leaderboard/{playerId}`, `/announcements/{announcementId}`.
-  - **CRITICAL:** Always load the platform `firebase-integration-rpc` skill before modifying Firestore schemas, SDK setup, or `firestore.rules`.
-- **PostgreSQL / Drizzle (`src/db/`):** `schema.ts`, `users.ts`, `index.ts`, `drizzle.config.ts`.
-- **Authoritative Server Cache & Flush (`server/cache.ts`, `server/persistence.ts`, `server/worldStore.ts`):** Hot worlds and player states live in memory and flush dirty deltas on coalesced timers/checkpoints to avoid burning Firestore write quotas on every single block hit.
+## 1. Storage Topology (`alteria_offline_local_v1`)
+- Local engine state lives in IndexedDB (`IndexedDbOfflineStore` in `src/game/offline/indexedDbStore.ts`).
+- Storage keys:
+  - `solo_profile_v1`: Currencies, level, XP, masteries (Void, Angler, Crop, Farmablock), inventory, equipped cosmetics, stats.
+  - `solo_world_v1`: Complete Homeworld v2 grid (`fg`, `bg`), dimensions, locks, active gateway, machines.
+  - `game_config_v1`: Dynamic config overrides.
+  - `localStorage['alterbit_visual_settings']`: Quality tiers and post-FX preferences.
 
-## 2. Backward-Compatible Save Hydration (Zero Migration Crashes)
-- Existing player accounts and worlds exist across older save shapes.
-- Whenever adding a new field to `PlayerAccount`, `PublicPlayerProfile`, `AdminPlayerProfile`, or `WorldState`:
-  1. Mark it optional or provide safe defaults in `src/game/network.ts`.
-  2. Hydrate explicit fallback defaults inside `hydrateAccountDefaults()` and `hydrateWorldDefaults()` in `server/worldStore.ts`.
-  3. Map any retired/renamed item IDs in `src/game/catalogRecipes.ts` so legacy inventories auto-heal on load.
+---
 
-## 3. Quota, Transaction & Cleanup Hygiene
-- Debounce/batch high-frequency tile edits and presence heartbeats—never write a Firestore doc on every animation frame or individual movement packet.
-- Keep public collections strictly PII-free (never store emails or private tokens in `/users/{uid}/public/` or `/fishing_leaderboard/`).
-- Never leave synthetic test accounts or temporary test worlds in local storage, disk, SQL, or Firestore (`purgeAllTestingAccountsAndWorlds()`).
+## 2. Invariant Save Hydration Rules
+- **Non-Destructive Defaults:** Never assume existing records possess newly added fields. Always provide safe fallbacks in `typesAndHydration.ts` (`normalizeSoloProfileFromLegacy`, `hydrateAndSanitizeWorld`).
+- **Retired Item Sanitization:** Legacy items in `RETIRED_ITEM_IDS` are automatically stripped or converted during hydration to prevent missing-texture crashes.
+- **Save Coalescence:** Periodic ticker flushes mutations to IndexedDB asynchronously; explicit `flush()` is executed on pause, world exit, or backup export.
+
+---
+
+## 3. Backup & Recovery Protocol
+- Export format `alteria-solo-backup-v1` generates self-contained JSON snapshots.
+- Import validates schema version, sanitizes item IDs, and restores world and profile atomically.

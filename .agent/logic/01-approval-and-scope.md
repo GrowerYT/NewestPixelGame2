@@ -17,7 +17,7 @@ Explicit user approval is **REQUIRED** before modifying:
 - Source code (`src/`, `server/`, `server.ts`, `tests/`)
 - Game assets, sprite sheets, or registries (`public/`, `vite.config.ts`)
 - Configs, tunable game curves, or datasets (`src/game/config.ts`, `catalog*.ts`)
-- DB schemas, Drizzle files, Firestore rules/blueprints (`src/db/`, `firestore.rules`, `firebase-blueprint.json`)
+- IndexedDB schemas, store names, or persistence contracts (`src/game/offline/storage/`, `/.agent/contracts/02-indexeddb-persistence.md`)
 - Persistent player/world data or build/deploy configs (`package.json`, `tsconfig.json`)
 - Agent memory/config files (`/.agent/`)
 
@@ -50,7 +50,7 @@ If the user adds, removes, or changes requirements while approved edits are in p
 ## 5. Execution Controls (`OP1{` – `OP8{`)
 - **`OP1{` Analysis & Review *(Read-Only)*:** Inspect and analyze; return findings, concerns, and recommendations with zero edits.
 - **`OP2{` Pre-Development Confirmation *(Approval Gate)*:** Present the 8-part proposal (`/.agent/templates/all-templates.md`) and STOP until explicitly approved.
-- **`OP3{` Direct Build *(Write After Approval Only)*:** Skip repeated planning narration ONLY if the exact scope was already proposed and explicitly approved in this thread; otherwise emit a concise proposal and stop.
+- **`OP3{` Direct Build *(Write After Approval Only)*:** Execute the full vertical slice across code, assets, and memory in a single streamlined turn with compact diffs and automated verification (`npm test`, compile/lint checks), eliminating intermediate chatter or multi-turn pauses. Authorized ONLY if the exact scope was already proposed and explicitly approved in this thread; otherwise emit a concise proposal and stop.
 - **`OP4{` Bug Investigation & Repair *(Write After Approval)*:** Trace root cause & dependencies -> propose minimal fix -> obtain approval -> repair without unrelated refactoring -> verify.
 - **`OP5{` Implementation Planning *(Read-Only)*:** Produce source-aware technical plan (architecture, dependencies, phases, compatibility, verification) with zero edits.
 - **`OP6{` Refactoring & Optimization *(Write After Approval)*:** Propose justified refactor/optimization -> obtain approval -> preserve exact behavior & contracts -> implement -> run regression checks.

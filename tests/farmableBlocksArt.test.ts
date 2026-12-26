@@ -4,11 +4,11 @@ import {
   CATALOG,
   FARMABLE_SPECS,
   RETIRED_ITEM_IDS,
-} from '../src/game/catalog.ts';
+} from '@data/items/index.ts';
 import {
   drawFarmableBlock32,
   drawFarmableBlock48,
-} from '../src/game/farmableArt.ts';
+} from '@client/assets/items/farmableArt.ts';
 
 test('All 25 Fuel Cell Farmablocks (1200..1224) are registered across 5 Matteragen tiers and all 80 legacy Farmablocks/Seeds (900..989) are retired', () => {
   assert.equal(FARMABLE_SPECS.length, 25, 'Must have exactly 25 Fuel Cell farmable specs (5 tiers × 5 volumes)');

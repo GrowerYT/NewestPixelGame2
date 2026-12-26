@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CATALOG } from '../src/game/catalog.ts';
+import { CATALOG } from '@data/items/index.ts';
 import {
   CATALOG_TEX30_SIZE,
   drawCatalogItem30,
   drawCatalogItemRaw30,
   drawCatalogItemRaw48,
-} from '../src/game/catalogArt30.ts';
+} from '@client/assets/catalogArt30/index.ts';
 
 interface FillOp {
   x: number;

@@ -19,6 +19,21 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@data/*": [
+        "./src/data/*"
+      ],
+      "@authority/*": [
+        "./src/engine/authority/*"
+      ],
+      "@bridge/*": [
+        "./src/engine/bridge/*"
+      ],
+      "@client/*": [
+        "./src/engine/client/*"
+      ],
+      "@ui/*": [
+        "./src/ui/*"
       ]
     },
     "allowImportingTsExtensions": true,

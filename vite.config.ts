@@ -357,6 +357,11 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+        '@data': path.resolve(import.meta.dirname, 'src/data'),
+        '@authority': path.resolve(import.meta.dirname, 'src/engine/authority'),
+        '@bridge': path.resolve(import.meta.dirname, 'src/engine/bridge'),
+        '@client': path.resolve(import.meta.dirname, 'src/engine/client'),
+        '@ui': path.resolve(import.meta.dirname, 'src/ui'),
       },
       dedupe: ['react', 'react-dom'],
     },

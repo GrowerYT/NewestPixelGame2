@@ -4,6 +4,26 @@
 
 ---
 
+## 2026-12-26 — Physical Floating Drops, 1/4-Tile Dark-Glass Frames, Stack Merging & Highlight Frame Removal (`BUILD{`)
+- **Scope:** Replaced instant inventory auto-collection with tactile physical world floating drops across all block breaks, tree chops, crop harvests, and wall mining; rendered items in 1/4-tile Dark Glass frames with stack count badges; removed all artificial tile highlight frames and corner-bracket reticles.
+- **Highlights:**
+  - **Tile Highlight Frame Removal:** Completely removed colored square overlays, punch highlight fill boxes, corner-bracket reticles, and brush-trail bounding boxes from `src/game/engine/engineOverlay.ts` and `src/game/engine.ts`. Clean pixel world preserved with natural material cracks.
+  - **Physical Floating World Drops:** Diverted foreground block breaks, background wall breaks, plant/tree harvests, and pond water reclaims in `worldTileHandlers.ts` to `host.spawnHarvestDrops`.
+  - **In-Tile Jitter & Stack Merging:** Enhanced `spawnHarvestDrops` in `localVirtualServer.ts` with bounded randomized jitter within the origin tile and automatic same-type stack consolidation with count badges.
+  - **1/4-Tile Dark Glass Display Frames & Frameless Gems:** Implemented 15×15 px translucent Dark Glass frames (`rgba(9, 14, 24, 0.82)`) with hairline cyan/slate borders and ground shadows for standard items; kept gems frameless with brilliant faceted cuts; added pickup particle bursts and audio chimes.
+  - **Verification:** All 218 unit tests across 10 suites passing (`npm test`), 0 TypeScript/lint errors, clean production build.
+
+
+## 2026-12-26 — Agentic Brain Modernization, Token Efficiency Overhaul, Living Specs & Single-Player Re-alignment (`MEM{`)
+- **Scope:** Completed comprehensive optimization of the 7-layer agentic brain (`/.agent/`) to align with single-player offline architecture, purge obsolete database and multiplayer playbooks, wire Void Tower (`dungeon-and-gateways.md`) and Homeworld Pond (`fishing-and-pond.md`) living specs, and adopt streamlined single-turn build workflows.
+- **Highlights:**
+  - **Dead Code/Contract Purge:** Fully deleted `02-firestore-and-db-schema.md`, `05-multiplayer-and-sync.md`, and `03-add-ws-event-or-schema.md`. Authored `02-indexeddb-persistence.md`, `05-local-netcode-and-host.md`, and `03-add-client-msg-or-tile-action.md`.
+  - **Thematic Living Specs Authored:** Created `dungeon-and-gateways.md` (Void Gate attunement, 2-minute timer, 6-floor procedural tower, dynamic ceiling barriers, Warden boss phases, knight gear scaling, temporary potions) and `fishing-and-pond.md` (28 pond items, 10 fish species, 6 baits, Aquamint press, tackle box, aquarium tank, angler mastery).
+  - **Registry & Architecture Alignment:** Updated `INDEX.md`, `architecture.md`, and `registries.md` with range `1400..1404` (Void Tower items). Added confirmed decisions `[D-022]` through `[D-025]`.
+  - **Streamlined Single-Turn Execution Model:** Updated `01-approval-and-scope.md` to reinforce single-turn vertical slice execution for approved scopes with compact diffs and automated verification.
+  - **Verification:** All 217 unit tests passing across all suites (`npm test`), 0 lints, 0 build errors.
+
+
 ## 2026-12-24 — Built Offline Single-Player Alteria Remix, Homeworld v2 Redesign, 20 Crops & Hub Marketplace
 - **Scope:** Stripped out legacy multi-player server modules, databases, and NPCs; built offline single-player offline engine backed by IndexedDB (`alteria_offline_local_v1`) and `LocalVirtualServer`.
 - **Highlights:**

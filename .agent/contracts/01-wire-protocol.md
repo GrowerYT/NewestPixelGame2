@@ -1,6 +1,6 @@
 # Contract 01: Wire Protocol & Local In-Process Messaging (`/.agent/contracts/01-wire-protocol.md`)
 
-> `Last-Verified: 2026-12-25` | **Sources:** `src/game/offline/localVirtualServer.ts`, `src/game/network.ts`, `server.ts`
+> `Last-Verified: 2026-12-26` | **Sources:** `src/game/offline/localVirtualServer.ts`, `src/game/network.ts`, `server.ts`
 
 ---
 
@@ -12,11 +12,12 @@
 
 ## 2. In-Process Client -> Server Messages (`ClientMessage` in `src/game/network.ts`)
 Core verified message types processed by `LocalVirtualServer`:
-- **Session & World:** `hello`, `ping`, `join_world`, `create_world`, `list_worlds`, `rename_world`, `rename_profile`, `reset_world`, `reset_everything`, `export_backup`, `import_backup`
-- **Tiles & Action:** `punch_tile`, `place_tile`, `plow_tile`, `use_consumable`, `pickup_drop`, `apply_shifter_orb`, `use_door`
+- **Session & World:** `hello`, `ping`, `join_world`, `create_world`, `list_worlds`, `rename_world`, `rename_profile`, `reset_world`, `reset_everything`, `export_backup`, `import_backup`, `leave_world`
+- **Tiles & Action:** `punch_tile`, `place_tile`, `plow_tile`, `use_consumable`, `pickup_drop`, `apply_shifter_orb`, `use_door`, `configure_door`, `admin_action`
 - **Fishing & Pond Core:** `cast_fishing`, `fishing_hook`, `reel_fishing`, `fishing_complete`, `upgrade_fishing_rod`; plus `tile_action` kinds `claim_pond_starter_kit`, `claim_pond_milestone`, `fill_watering_can`, `water_plowed_soil`, `pond_fish_catch`, `bio_infuser_refine`, `overclock_provider`, `aquarium_tank`, `tackle_box_activate`
 - **Marketplace & Store:** `vendor_action` (`buy_seed`, `buy_fertilizer`, `buy_pond_water`, `sell_crop`, `sell_all_crops`, `buy_hoe`, `reclaim_hoe`), `buy_gem_store`, `upgrade_inventory_slots`, `equip_wearable`, `claim_achievement`
-- **Homeworld v2 & Generators:** `homeworld_upgrade` (`world_size`, `fertility`, `power_capacity`), `toggle_generator_active`, `upgrade_matteragen_track`, `relocate_matteragen`, `claim_matteragen`, `tile_action`
+- **Homeworld v2 & Generators:** `homeworld_upgrade` (`world_size`, `fertility`, `power_capacity`), `toggle_generator_active`, `upgrade_matteragen_track`, `relocate_matteragen`, `claim_matteragen`, `tile_action` (`gateway_activate`, `vaultbox`, `display_block`, `mannequin`, `sign`)
+- **Void Tower Dungeon:** `complete_void_dungeon` (awards Void Coins, updates Void Mastery XP & Level monotonically upon victory)
 
 ---
 

@@ -80,26 +80,22 @@
 - **Strict Type Narrowing & Runtime Guards** — Replace unsafe `as` casts with type predicates and boundary sanitizers.
 - **Zero-Circular-Import Module Graphs** — Keep shared IDs/types in leaf modules (`catalogIds.ts`, `constants.ts`).
 
-## 8. Backend, Realtime & Multiplayer Networking
-- **Server-Authoritative State Machine** — Treat client input as intent; server owns truth for tiles, drops, inventory, currency, locks.
-- **Client Prediction & Reconciliation** — Predict local movement smoothly while snapping/lerping cleanly on authoritative correction.
-- **Remote Entity Interpolation** — Buffer remote snapshots slightly to render silky multiplayer movement over jittery mobile Wi-Fi.
-- **Room & World Instance Lifecycle** — Load worlds lazily, track active sockets, flush dirty state, and evict idle rooms cleanly.
-- **Delta & RLE Compression** — Encode 100×60 tile/fluid grids via RLE and broadcast minimal per-tile deltas during play.
-- **Per-Socket Rate Limiting & Token Buckets** — Throttle chat, tile edits, trades, and admin queries per connection.
-- **Heartbeat, Timeout & Reconnect Recovery** — Detect half-open sockets and re-hydrate world/player state cleanly on reconnect.
-- **Idempotent Action Design** — Ensure retried claims, trades, purchases, and machine harvests never execute twice.
-- **Backpressure & Slow-Consumer Protection** — Avoid unbounded send queues when a client stalls on poor mobile networks.
+## 8. In-Process Netcode & Local Virtual Server
+- **Server-Authoritative State Machine** — Treat client input as intent; host validates tiles, drops, inventory, currency, locks.
+- **In-Memory Channel Architecture** — Duplex `connectSocket()` channel preserves clean event semantics without network latency.
+- **Domain-Partitioned Dispatch** — Route messages into modular handlers (`tileActionHandlers`, `homeworldHandlers`, `storeVendorHandlers`, `worldTileHandlers`).
+- **Tick Loop & Provider Progression** — Manage Matteragen cycles, ATM payouts, and crop growth on coordinated tick timers.
+- **RLE Compression on World Load** — Encode/decode 100×60 tile/fluid grids via RLE for fast world hydration.
+- **Immediate Ack Delivery** — Acknowledge every client action cleanly to unblock interaction prediction queues.
+- **Idempotent Action Design** — Ensure retried claims, purchases, and machine harvests never execute twice.
 
-## 9. Persistence, Databases & Caching
-- **Firestore Document & Subcollection Modeling** — Separate public non-PII profiles from private PII/inventory docs cleanly.
-- **Least-Privilege Firestore Rules** — Enforce auth, ownership, field types/sizes, and admin lookup checks in `firestore.rules`.
-- **Write Coalescing & Quota Budgeting** — Debounce/batch high-frequency tile and presence writes to stay lean on Firestore quotas.
-- **PostgreSQL & Drizzle Schema Design** — Model relational tables cleanly with typed queries and parameterized access.
-- **Dirty-Cache Write-Behind Flushing** — Keep hot world/player state in RAM (`server/cache.ts`) with reliable periodic & shutdown flushes.
-- **Backward-Compatible Lazy Hydration** — Default missing fields (`hydrateAccountDefaults`, `hydrateWorldDefaults`) on read without destructive migrations.
-- **Atomic Transactions & Lock Ordering** — Wrap multi-entity transfers (trades, Exchange, VaultBox) in atomic server updates.
+## 9. Persistence, IndexedDB & Save Integrity
+- **IndexedDB Key-Value Modeling** — Persist `solo_profile_v1`, `solo_world_v1`, and `game_config_v1` atomically.
+- **Backward-Compatible Lazy Hydration** — Default missing fields (`normalizeSoloProfileFromLegacy`, `hydrateAndSanitizeWorld`) without destructive migrations.
+- **Dirty-Cache Write-Behind Flushing** — Coalesce in-memory mutations and flush to IndexedDB on intervals, scene transitions, and pause.
+- **Portable JSON Backup & Restore** — Export self-contained `alteria-solo-backup-v1` snapshots with version metadata and validation.
 - **Save-Corruption Defenses** — Validate/clamp corrupted stacks, NaN currencies, and retired item IDs safely on load.
+- **Zero Test Footprint** — Clean test-generated IndexedDB stores and mock storage during test suites.
 
 ## 10. Security, Anti-Cheat & Moderation
 - **Anti-Dupe Invariant Checking** — Assert conservation of items/currency across every transfer, drop, craft, and disconnect path.

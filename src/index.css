@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@import "./styles/01-base-and-tokens.css";
-@import "./styles/02-surfaces-and-buttons.css";
-@import "./styles/03-hud-and-fishing-motion.css";
-@import "./styles/04-hub-and-controls.css";
-@import "./styles/05-dark-glass-theme.css";
+@import "./ui/theme/01-base-and-tokens.css";
+@import "./ui/theme/02-surfaces-and-buttons.css";
+@import "./ui/theme/03-hud-and-fishing-motion.css";
+@import "./ui/theme/04-hub-and-controls.css";
+@import "./ui/theme/05-dark-glass-theme.css";

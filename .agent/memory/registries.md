@@ -23,6 +23,7 @@
 | `1140..1169` | Modern Architectural Pack | 20 Foreground Solid Blocks (`1140..1159`) + 10 Recessed Walls (`1160..1169`) |
 | `1200..1224` | 25 Fuelcell Stasis Farmablocks | 5 Matteragen Tiers × 5 Volume States (`FUELCELL_T1_V1`..`FUELCELL_T5_V5`) |
 | `1300..1329` | Homeworld Pond, Fishing Core, Aquamint & Aquaponics | `POND_WATER (1300)`, 3 Pond Rods (`1301..1303`), `POND_WATERING_CAN (1304)`, `BIO_CATALYST (1305)`, `BIO_INFUSER / Aquamint Press (1306)`, `TACKLE_BOX (1307)`, `AQUARIUM_TANK (1308)`, 3 Pond Decor (`1309..1311`), 6 Pond Baits (`1312..1317`, `wearableSlot: 'bait'`), 10 Pond Fish (`1318..1327`), `AQUABIT (1328)` & `AQUA_BYTE (1329)` (`stackLimit: 500`, reversible `100:1` Density Forge) |
+| `1400..1404` | Void Tower Dungeon & Gateway Attunement | `VOID_DUNGEON_KEY (1400)` (2m gateway window, consumed on entry), `VOID_COIN (1401)` (pooled dungeon currency), `VOID_STONE_BRICK (1402)` (dungeon wall/platform block), `VOID_BARRIER (1403)` (dynamic shatterable ceiling barrier), `VOID_EXIT_PORTAL (1404)` (Summit victory exit) |
 
 ---
 
@@ -44,4 +45,4 @@
 ## 4. Test & Verification Commands (`package.json`)
 - `npm run lint` -> `tsc --noEmit`
 - `npm run build` -> `vite build`
-- `npm test` -> runs all wired test suites (38 entries; **205/205** passing as of 2026-12-25, including `fishingSliderMath`, `blockTextures30`, `characterArtStyle`, `fishingLoop`, `fishingReelerMath`, `gameAnnouncements`, `gatewayCatalog`, and `wearableWings25D`).
+- `npm test` -> runs all wired test suites (39 entries; **217/217** passing as of 2026-12-26, including `src/game/dungeon/dungeon.test.ts`, `fishingSliderMath`, `blockTextures30`, `characterArtStyle`, `fishingLoop`, `fishingReelerMath`, `gameAnnouncements`, `gatewayCatalog`, and `wearableWings25D`).

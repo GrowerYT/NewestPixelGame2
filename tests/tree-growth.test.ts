@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPlantGrowthState } from '../src/game/rules.ts';
-import { sanitizeGameConfig } from '../src/game/config.ts';
+import { getPlantGrowthState } from '@authority/kernel/WorldRules.ts';
+import { sanitizeGameConfig } from '@data/config/mechanicsConfig.ts';
 
 const plant = {
   x: 4,

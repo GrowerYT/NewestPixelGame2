@@ -1,6 +1,6 @@
 # Verified Project Architecture (`/.agent/memory/architecture.md`)
 
-> `Last-Verified: 2026-12-25` | Reconstructed strictly from live repository inspection.
+> `Last-Verified: 2026-12-26` | Reconstructed strictly from live repository inspection.
 
 ---
 
@@ -15,10 +15,11 @@
 ---
 
 ## 2. Client Architecture (`src/`)
-- **Game Engine & Logic (`src/game/` — 11 domain subfolders + 83 barrel shims):**
+- **Game Engine & Logic (`src/game/` — 12 domain subfolders + 83 barrel shims):**
   - `src/game/core/` (19 files): `constants`, `config`, `rules`, `network`, `audio`, `physics`, `orientation`, `haptics`, `motionSmoothing`, `openingFrameTick`, `authTransitionController`, `worldTransitionController`, `artTheme`, `uiTheme`, `uiTextureTheme`, `format`, `gems`, `version`, `index`.
   - `src/game/catalog/` (12 files): `baseItems`, `farmables`, `crops`, `architecturalPacks`, `economy`, `registry`, `mobility`, `catalogIds`, `catalogRecipes`, `catalogStore`, `pondCatalog`, `index`.
   - `src/game/world/` (7 files): `worldGen`, `homeworld`, `fluids`, `tileRegistry`, `gatewayCatalog`, `gameAnnouncements`, `index`.
+  - `src/game/dungeon/` (6 files): `dungeonCatalog`, `dungeonGenerator`, `dungeonSimulation`, `dungeonEnemyRig`, `dungeonArt`, `dungeon.test.ts`.
   - `src/game/engine/` (10 files): `engineHelpers`, `tileRenderer`, `particleEffects`, `postFxPass`, `engineBackdrops`, `engineChunkCache`, `engineDecor`, `engineOverlay`, `enginePool`, `index` (orchestrated by `src/game/engine.ts`).
   - `src/game/fishing/` (7 files): `config`, `data`, `helpers`, `controller`, `scoring`, `fishingReelerMath`, `index`.
   - `src/game/art/` (22 files incl. `catalogArt30/`): `primitives`, `coreItems`, `wearablesItems`, `specialItems`, `index`, plus `blockTextures30`, `blockOverhang25D`, `crackTextures`, `cropArt`, `depthShadowPolish`, `farmableArt`, `fishingArt`, `generatorSprites`, `itemTexture25D`, `modernStructuralArt30`, `pixelArt`, `pondArt`, `sceneryThemeRenderers`, `sceneryThemeRenderersPart2`, `textureOverrides`, `tileAtlas`.
@@ -30,5 +31,5 @@
   - `src/styles/` — 5 ordered CSS partials (`01-base-and-tokens.css` .. `05-dark-glass-theme.css`) imported from `src/index.css` right after `@import "tailwindcss";`.
   - `src/contexts/GameActionsContext.tsx` — Centralized HUD action router.
   - `src/components/hub/` — `HubWorldsPage` (`My Homeworld` signboard), `HubProfilePage`, `HubMarketplacePage` (3 bespoke stores), `marketplaceTheme.tsx`, `marketplace/marketplaceWidgets.tsx`, `HubAvatarStage`, `hubLogic`, `hubProfileBanners`, `useHubViewport`.
-  - `src/components/hud/` — `GameHudControls.tsx`, `inventory/inventoryHelpers.tsx`, Inventory/Wardrobe drawers, Hotbar dock, Profile, DisplayBlock, Mannequin, `AnnouncementsBoardModal`, `GatewayPanelModal`, `HomeworldOverviewModal`, `HomeworldPondTab`, `AquariumTankModal`, `BioInfuserModal` (Aquamint Press), `FishingStationModal`, `FishingMinigameHud`, `FishingCatchCard`, `ProviderManagementModal`, `ScenicModulator`, `TileInspect`, `VisualFxSettingsPanel`, `PauseMenu`, `DeveloperToolPanelModal`, `hudPixelIcons.tsx`, `plazaTextures.ts` (modal backdrops + header props).
+  - `src/components/hud/` — `GameHudControls.tsx`, `inventory/inventoryHelpers.tsx`, Inventory/Wardrobe drawers, Hotbar dock, Profile, DisplayBlock, Mannequin, `DungeonHud`, `AnnouncementsBoardModal`, `GatewayPanelModal`, `HomeworldOverviewModal`, `HomeworldPondTab`, `AquariumTankModal`, `BioInfuserModal` (Aquamint Press), `FishingStationModal`, `FishingMinigameHud`, `FishingCatchCard`, `ProviderManagementModal`, `ScenicModulator`, `TileInspect`, `VisualFxSettingsPanel`, `PauseMenu`, `DeveloperToolPanelModal`, `hudPixelIcons.tsx`, `plazaTextures.ts` (modal backdrops + header props).
   - Top-Level Modals/Screens: `TitleScreen`, `ModeSelection` (enlarged pixel-art `PIXABYTE REALMS` title), `LoadingScreen`, `GameHud`, `AlteriaWindow`, `MachinePanels`, `PlayExploreBackdrop` (static ES-imported cosmic backdrop).
