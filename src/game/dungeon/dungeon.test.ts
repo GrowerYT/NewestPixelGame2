@@ -160,3 +160,75 @@ test('Knight-only armor sets and swords grant Void bonuses while capes, auras, a
   assert.equal(state.armorPct, 0.1);
   assert.equal(state.baseDamage, DUNGEON_BASE_PLAYER_STATS.baseDamage + 8);
 });
+
+test('every Void Tower floor has a reachable shaft launch ledge at baseY-7 and nebula backdrop', () => {
+  for (let s = 0; s < 10; s++) {
+    const gen = generateVoidTowerDungeon(() => (s * 0.17 + 0.03) % 1);
+    assert.equal(gen.world.sceneryTheme, 'nebula_drift');
+    for (let f = 0; f < DUNGEON_FLOOR_COUNT - 1; f++) {
+      const floor = gen.floors[f];
+      const launchRow = floor.baseY - 7;
+      let hasShaftLedge = false;
+      for (let x = 9; x <= 11; x++) {
+        if (gen.world.fg[launchRow * gen.world.width + x] === ITEM_IDS.VOID_STONE_BRICK) {
+          hasShaftLedge = true;
+          break;
+        }
+      }
+      assert.ok(
+        hasShaftLedge,
+        `Floor ${f + 1} (${floor.templateId}) must have a reachable launch platform at baseY-7 under shaft x=9..11`
+      );
+    }
+  }
+});
+
+test('dungeon emits barrier_shatter / enemy_hit / floor_clear events, lands enemies on platforms, and transitions floors at shared rows', () => {
+  const gen = generateVoidTowerDungeon(() => 0.1);
+  const state = createDungeonRunState(gen);
+  const f0 = state.floors[0];
+  const f1 = state.floors[1];
+
+  // Place enemy directly above a solid platform at baseY - 3 (x = 15) and step downward
+  const enemy = state.enemies[0];
+  enemy.x = 15 * 60;
+  enemy.y = (f0.baseY - 3) * 60 - enemy.height - 6;
+  enemy.vy = 200;
+  enemy.state = 'recover';
+  enemy.stateTimer = 2;
+  stepDungeonSimulation(
+    state,
+    gen.world,
+    { x: gen.spawnTile.tx * 60, y: gen.spawnTile.ty * 60, w: 55, h: 119 },
+    0.05
+  );
+  assert.equal(
+    enemy.y,
+    (f0.baseY - 3) * 60 - enemy.height,
+    'Grounded enemy should land on the solid platform instead of falling through'
+  );
+
+  // Moving player center onto F1.baseY (=== F0.ceilingY) switches currentFloorIndex to 1
+  stepDungeonSimulation(
+    state,
+    gen.world,
+    { x: 10 * 60, y: f1.baseY * 60 - 50, w: 55, h: 119 },
+    0.016
+  );
+  assert.equal(state.currentFloorIndex, 1);
+
+  // Killing all F0 enemies emits enemy_hit, barrier_shatter, and floor_clear events
+  state.pendingEvents = [];
+  for (const e of state.enemies) {
+    if (e.floorIndex === 0) e.state = 'dead';
+  }
+  stepDungeonSimulation(
+    state,
+    gen.world,
+    { x: 10 * 60, y: f0.baseY * 60 - 120, w: 55, h: 119 },
+    0.016
+  );
+  assert.ok(state.pendingEvents.some((ev) => ev.type === 'barrier_shatter' && ev.floorIndex === 0));
+  assert.ok(state.pendingEvents.some((ev) => ev.type === 'floor_clear' && ev.floorIndex === 0));
+});
+

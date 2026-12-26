@@ -826,6 +826,33 @@ export class BlockgroveEngine {
     if ((code === 'Space' || code === 'KeyW' || code === 'ArrowUp') && !this.keysHeld.has(code)) {
       this.jumpJustPressed = true;
     }
+    if (this.dungeonRun && this.dungeonRun.status === 'active' && !e.repeat) {
+      if (code === 'Digit1') {
+        e.preventDefault();
+        this.useDungeonPotion(0);
+        return;
+      }
+      if (code === 'Digit2') {
+        e.preventDefault();
+        this.useDungeonPotion(1);
+        return;
+      }
+      if (code === 'Digit3') {
+        e.preventDefault();
+        this.useDungeonPotion(2);
+        return;
+      }
+      if (code === 'KeyE') {
+        const ptx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+        const pty = Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
+        if (tryActivateDungeonExit(this.dungeonRun, ptx, pty)) {
+          e.preventDefault();
+          soundEngine.gem();
+          this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
+          return;
+        }
+      }
+    }
     this.keysHeld.add(code);
   };
 
@@ -1381,11 +1408,16 @@ export class BlockgroveEngine {
     this.onDungeonSnapshotCb = onSnapshot;
     this.lastDungeonSnapPushMs = 0;
     this.portalTransition = null;
+    this.lastNearbyPromptId = null;
+    this.nearbyPromptCb?.(null);
     this.loadWorld(generated.world, [], []);
     this.body.x = generated.spawnTile.tx * TILE_SIZE;
     this.body.y = generated.spawnTile.ty * TILE_SIZE;
     this.body.vx = 0;
     this.body.vy = 0;
+    this.smoothPlayer.prevX = this.body.x;
+    this.smoothPlayer.prevY = this.body.y;
+    this.snapCameraToPlayer();
     this.setMode('playing');
     onSnapshot(getDungeonHudSnapshot(this.dungeonRun));
   }
@@ -1393,6 +1425,14 @@ export class BlockgroveEngine {
   public useDungeonPotion(slotIndex: number) {
     if (!this.dungeonRun) return;
     if (useDungeonPotionSlot(this.dungeonRun, slotIndex)) {
+      soundEngine.unlock();
+      this.spawnRing(
+        this.body.x + PLAYER_WIDTH * 0.5,
+        this.body.y + PLAYER_HEIGHT * 0.55,
+        36,
+        '#c084fc',
+        0.35
+      );
       this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
     }
   }
@@ -1408,8 +1448,74 @@ export class BlockgroveEngine {
 
   public endDungeonRun() {
     this.dungeonRun = null;
+    this.lastNearbyPromptId = null;
+    this.nearbyPromptCb?.(null);
     this.onDungeonSnapshotCb?.(null);
     this.onDungeonSnapshotCb = null;
+  }
+
+  private flushDungeonEvents() {
+    const run = this.dungeonRun;
+    if (!run || run.pendingEvents.length === 0) return;
+    const events = run.pendingEvents.splice(0, run.pendingEvents.length);
+    const pCx = this.body.x + PLAYER_WIDTH * 0.5;
+    const pCy = this.body.y + PLAYER_HEIGHT * 0.5;
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'barrier_shatter':
+          for (const tile of ev.tiles) {
+            this.terrainChunks.markTileDirty(tile.tx, tile.ty);
+            const wx = tile.tx * TILE_SIZE + TILE_SIZE * 0.5;
+            const wy = tile.ty * TILE_SIZE + TILE_SIZE * 0.5;
+            this.spawnSparks(wx, wy, 10, '#e879f9');
+            this.spawnRing(wx, wy, 38, '#a855f7', 0.42);
+          }
+          soundEngine.breakBlock(ITEM_IDS.VOID_BARRIER);
+          this.shakeTrauma = Math.min(0.6, this.shakeTrauma + 0.28);
+          break;
+        case 'floor_clear':
+          soundEngine.unlock();
+          this.spawnPopup(pCx, pCy - 56, `FLOOR ${ev.floorIndex + 1} CLEAR!`, '#c084fc');
+          break;
+        case 'enemy_hit':
+          this.spawnSparks(ev.x, ev.y, ev.killed ? 14 : 6, ev.killed ? '#facc15' : '#e879f9');
+          this.spawnPopup(ev.x, ev.y - 16, `-${ev.damage}`, ev.killed ? '#facc15' : '#f8fafc');
+          if (ev.killed) {
+            this.spawnRing(ev.x, ev.y, ev.isBoss ? 56 : 30, '#c084fc', 0.36);
+            soundEngine.breakBlock(ITEM_IDS.VOID_STONE_BRICK);
+            this.shakeTrauma = Math.min(0.65, this.shakeTrauma + (ev.isBoss ? 0.42 : 0.14));
+          } else {
+            soundEngine.hitBlock(ITEM_IDS.VOID_STONE_BRICK, this.selectedItemId, 0.5);
+            this.shakeTrauma = Math.min(0.35, this.shakeTrauma + 0.08);
+          }
+          break;
+        case 'player_hit':
+          this.spawnPopup(pCx, pCy - 40, `-${ev.damage}`, '#fb7185');
+          this.spawnSparks(pCx, pCy, 8, '#fb7185');
+          this.shakeTrauma = Math.min(0.55, this.shakeTrauma + 0.24);
+          break;
+        case 'lootbox_open':
+          soundEngine.gem();
+          this.spawnSparks(ev.x, ev.y, 12, '#facc15');
+          this.spawnRing(ev.x, ev.y, 34, '#facc15', 0.38);
+          this.spawnPopup(ev.x, ev.y - 20, ev.label, '#fde047');
+          break;
+        case 'coin_pickup':
+          soundEngine.pickup();
+          this.spawnSparks(ev.x, ev.y, 4, '#c084fc');
+          break;
+        case 'boss_enrage':
+          soundEngine.unlock();
+          this.spawnRing(ev.x, ev.y, 64, '#facc15', 0.52);
+          this.spawnPopup(ev.x, ev.y - 38, 'ENRAGED!', '#facc15');
+          this.shakeTrauma = Math.min(0.7, this.shakeTrauma + 0.35);
+          break;
+        case 'exit_unlocked':
+          soundEngine.gem();
+          this.spawnPopup(pCx, pCy - 72, 'EXIT UNLOCKED!', '#38bdf8');
+          break;
+      }
+    }
   }
 
   public setNearbyPromptCallback(
@@ -1427,6 +1533,22 @@ export class BlockgroveEngine {
     const cx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
     const cy = Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
     const w = this.world;
+    if (this.dungeonRun) {
+      let dFound: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null = null;
+      const distExit = Math.hypot(cx - this.dungeonRun.exitTile.tx, cy - this.dungeonRun.exitTile.ty);
+      if (distExit <= 2.4) {
+        const unlocked = Boolean(this.dungeonRun.floorsCleared[this.dungeonRun.floors.length - 1]);
+        dFound = unlocked
+          ? { id: 'void_exit_ready', label: 'Exit Portal', action: 'Press [E] or click to claim rewards', tone: 'cyan' }
+          : { id: 'void_exit_locked', label: 'Exit Locked', action: 'Defeat the Void Warden', tone: 'violet' };
+      }
+      const nextId = dFound?.id ?? null;
+      if (nextId !== this.lastNearbyPromptId) {
+        this.lastNearbyPromptId = nextId;
+        this.nearbyPromptCb(dFound);
+      }
+      return;
+    }
     let found: { id: string; label: string; action: string; tone: 'cyan' | 'emerald' | 'amber' | 'violet' } | null = null;
     outer: for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -3294,13 +3416,19 @@ export class BlockgroveEngine {
       const playerCx = this.body.x + PLAYER_WIDTH * 0.5;
       const playerCy = this.body.y + PLAYER_HEIGHT * 0.5;
       if (tryActivateDungeonExit(this.dungeonRun, tx, ty)) {
+        soundEngine.gem();
         this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
         return;
+      }
+      const targetWorldX = tx * TILE_SIZE + TILE_SIZE * 0.5;
+      if (Math.abs(targetWorldX - playerCx) > 8) {
+        this.body.facing = targetWorldX >= playerCx ? 1 : -1;
       }
       this.punchTimer = 0.14;
       this.punchAnimTimer = PUNCH_ANIM_DURATION;
       soundEngine.swingTool(activeItemId);
       performPlayerDungeonAttack(this.dungeonRun, playerCx, playerCy, this.body.facing);
+      this.flushDungeonEvents();
       this.onDungeonSnapshotCb?.(getDungeonHudSnapshot(this.dungeonRun));
       return;
     }
@@ -3777,7 +3905,8 @@ export class BlockgroveEngine {
     const down = !isLeavingViaPortal && !isFishingLocked && rawDown;
     const jumpHeld = !isLeavingViaPortal && !isFishingLocked && rawJumpHeld;
 
-    const speedBonus = this.getActiveBuffBonusPct('move_speed');
+    const dungeonSpeedBonusPct = this.dungeonRun ? this.dungeonRun.speedBonusPct * 100 : 0;
+    const speedBonus = this.getActiveBuffBonusPct('move_speed') + dungeonSpeedBonusPct;
     const effMechanics =
       speedBonus > 0
         ? {
@@ -4056,6 +4185,7 @@ export class BlockgroveEngine {
         { x: this.body.x, y: this.body.y, w: PLAYER_WIDTH, h: PLAYER_HEIGHT },
         dt
       );
+      this.flushDungeonEvents();
       if (
         this.dungeonRun.status !== prevStatus ||
         nowMs - this.lastDungeonSnapPushMs >= 100
@@ -4148,7 +4278,7 @@ export class BlockgroveEngine {
     }
 
     const elapsedSinceSync = nowMs - this.lastSyncSent;
-    if (elapsedSinceSync > 50) {
+    if (!this.dungeonRun && elapsedSinceSync > 50) {
       const rx = Math.round(this.body.x * 10) / 10;
       const ry = Math.round(this.body.y * 10) / 10;
       const rvx = Math.round(this.body.vx);
@@ -5338,6 +5468,91 @@ export class BlockgroveEngine {
       }
     }
 
+    // 5d-void. Void Tower Dungeon dynamic tiles, lootboxes, coin drops, and modular NPC enemies
+    if (this.dungeonRun) {
+      const run = this.dungeonRun;
+      const summitIdx = run.floors.length - 1;
+      const exitUnlocked = Boolean(run.floorsCleared[summitIdx]);
+
+      // Animated VOID_BARRIER & VOID_EXIT_PORTAL tiles (deferred from static terrain chunk cache)
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const fgId = this.world.fg[ty * ww + tx];
+          if (fgId !== ITEM_IDS.VOID_BARRIER && fgId !== ITEM_IDS.VOID_EXIT_PORTAL) continue;
+          const sx = tx * TILE_SIZE - cx;
+          const sy = ty * TILE_SIZE - cy;
+          drawDungeonTile(ctx, fgId, sx, sy, nowMs);
+          if (fgId === ITEM_IDS.VOID_EXIT_PORTAL) {
+            ctx.save();
+            ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
+            ctx.textAlign = 'center';
+            const label = exitUnlocked ? 'EXIT [CLICK / E]' : 'LOCKED: WARDEN';
+            const tw = Math.ceil(ctx.measureText(label).width) + 10;
+            const lx = Math.round(sx + TILE_SIZE * 0.5 - tw * 0.5);
+            const ly = Math.round(sy - 18);
+            ctx.fillStyle = 'rgba(9, 7, 26, 0.88)';
+            ctx.fillRect(lx, ly, tw, 14);
+            ctx.fillStyle = exitUnlocked ? '#38bdf8' : '#c084fc';
+            ctx.fillText(label, sx + TILE_SIZE * 0.5, ly + 10);
+            ctx.restore();
+          }
+        }
+      }
+
+      // Dungeon Lootboxes
+      for (const box of run.lootboxes) {
+        const bx = box.tx * TILE_SIZE - cx;
+        const by = box.ty * TILE_SIZE - cy;
+        if (bx + TILE_SIZE < -20 || bx > viewW + 20 || by + TILE_SIZE < -20 || by > viewH + 20) continue;
+        drawDungeonLootbox(ctx, box, bx, by, nowMs);
+        if (!box.opened) {
+          const distBox = Math.hypot(
+            box.tx * TILE_SIZE + TILE_SIZE * 0.5 - (this.body.x + PLAYER_WIDTH * 0.5),
+            box.ty * TILE_SIZE + TILE_SIZE * 0.5 - (this.body.y + PLAYER_HEIGHT * 0.5)
+          );
+          if (distBox < 120) {
+            ctx.save();
+            ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(9, 7, 26, 0.86)';
+            ctx.fillRect(bx + 2, by - 12, TILE_SIZE - 4, 12);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText('HIT TO OPEN', bx + TILE_SIZE * 0.5, by - 3);
+            ctx.restore();
+          }
+        }
+      }
+
+      // Void Coin drops
+      for (const coin of run.coinDrops) {
+        const coinSx = coin.x - cx;
+        const coinSy = coin.y - cy;
+        if (coinSx < -20 || coinSx > viewW + 20 || coinSy < -20 || coinSy > viewH + 20) continue;
+        drawDungeonCoinDrop(ctx, coin, coinSx, coinSy, nowMs);
+      }
+
+      // Modular Body-Parts Enemy NPCs
+      for (const enemy of run.enemies) {
+        if (enemy.state === 'dead') continue;
+        const ex = enemy.x - cx;
+        const ey = enemy.y - cy;
+        if (ex + enemy.width < -40 || ex > viewW + 40 || ey + enemy.height < -60 || ey > viewH + 40) continue;
+        drawModularDungeonEnemy(ctx, enemy, ex, ey, nowMs);
+        if (enemy.type === 'void_warden') {
+          ctx.save();
+          ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
+          ctx.textAlign = 'center';
+          const tag = enemy.enraged ? 'VOID WARDEN · ENRAGED' : 'VOID WARDEN';
+          const tw = Math.ceil(ctx.measureText(tag).width) + 10;
+          ctx.fillStyle = 'rgba(9, 7, 26, 0.9)';
+          ctx.fillRect(Math.round(ex + enemy.width * 0.5 - tw * 0.5), Math.round(ey - 30), tw, 13);
+          ctx.fillStyle = enemy.enraged ? '#facc15' : '#e879f9';
+          ctx.fillText(tag, ex + enemy.width * 0.5, ey - 20);
+          ctx.restore();
+        }
+      }
+    }
+
     // 5e. 1x2 Entrance Portal back vortex (behind players)
     const activePortal = getEntrancePortalAt(this.world, this.world.spawnX, this.world.spawnY);
     const activeGateway = getActiveGatewayState(this.world, nowMs);
@@ -5468,10 +5683,13 @@ export class BlockgroveEngine {
       }
 
       ctx.save();
+      if (this.dungeonRun && this.dungeonRun.invulnSec > 0 && Math.floor(nowMs / 80) % 2 === 0) {
+        ctx.globalAlpha = 0.55;
+      }
       if (portalVisualAlpha < 0.99 || Math.abs(portalVisualScale - 1) > 0.005) {
         const pCenterX = renderBodyX + portalVisualOffsetX - cx + PLAYER_WIDTH * 0.5;
         const pCenterY = renderBodyY - cy + PLAYER_HEIGHT * 0.5;
-        ctx.globalAlpha = portalVisualAlpha;
+        ctx.globalAlpha *= portalVisualAlpha;
         ctx.translate(pCenterX, pCenterY);
         ctx.scale(portalVisualScale, portalVisualScale);
         ctx.translate(-pCenterX, -pCenterY);
@@ -5509,6 +5727,36 @@ export class BlockgroveEngine {
         this.smoothVisualScale.leanRad
       );
       ctx.restore();
+
+      if (this.dungeonRun) {
+        if (this.dungeonRun.slashAnimSec > 0) {
+          const slashT = 1 - Math.max(0, Math.min(1, this.dungeonRun.slashAnimSec / 0.16));
+          const sx = renderBodyX - cx + PLAYER_WIDTH * 0.5 + this.dungeonRun.slashFacing * 24;
+          const sy = renderBodyY - cy + PLAYER_HEIGHT * 0.6;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.scale(this.dungeonRun.slashFacing, 1);
+          ctx.globalAlpha = 1 - slashT * 0.85;
+          ctx.strokeStyle = this.dungeonRun.gearBonusDamage > 0 ? '#fde047' : '#e0f2fe';
+          ctx.lineWidth = 6 - slashT * 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, 34 + slashT * 8, -1.15, 0.95);
+          ctx.stroke();
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 28 + slashT * 8, -0.95, 0.8);
+          ctx.stroke();
+          ctx.restore();
+        }
+        for (const proj of this.dungeonRun.projectiles) {
+          const px = proj.x - cx;
+          const py = proj.y - cy;
+          if (px < -20 || px > viewW + 20 || py < -20 || py > viewH + 20) continue;
+          drawDungeonProjectile(ctx, proj, px, py);
+        }
+      }
 
       if (activePortal) {
         drawEntrancePortalEntity(

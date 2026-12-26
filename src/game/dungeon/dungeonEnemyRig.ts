@@ -1,4 +1,3 @@
-import { drawNeutralContactShadow } from '../characterArtStyle.ts';
 import { DUNGEON_ENEMY_SPECS } from './dungeonCatalog.ts';
 import type { DungeonEnemyEntity } from './dungeonSimulation.ts';
 

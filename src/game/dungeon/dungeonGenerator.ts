@@ -69,24 +69,26 @@ const ROOM_TEMPLATES: readonly RoomTemplate[] = [
     platforms: [
       { x1: 3, x2: 7, dy: 3 },
       { x1: 14, x2: 18, dy: 3 },
-      { x1: 8, x2: 13, dy: 6 },
+      { x1: 8, x2: 13, dy: 4 },
+      { x1: 14, x2: 18, dy: 6 },
+      { x1: 8, x2: 13, dy: 7 },
     ],
     lootboxAnchors: [
       { tx: 4, dy: 4 },
-      { tx: 17, dy: 4 },
+      { tx: 17, dy: 7 },
     ],
     enemySlots: [
       { tx: 6, dy: 1, pool: ['void_stalker', 'void_golem'] },
       { tx: 15, dy: 1, pool: ['void_leaper', 'void_siphon'] },
-      { tx: 11, dy: 7, pool: ['void_wisp'] },
+      { tx: 11, dy: 5, pool: ['void_wisp'] },
     ],
   },
   {
     id: 'bridge_gauntlet',
     platforms: [
       { x1: 5, x2: 16, dy: 3 },
-      { x1: 2, x2: 5, dy: 6 },
-      { x1: 16, x2: 19, dy: 6 },
+      { x1: 2, x2: 6, dy: 6 },
+      { x1: 15, x2: 19, dy: 6 },
       { x1: 9, x2: 12, dy: 7 },
     ],
     lootboxAnchors: [
@@ -102,19 +104,20 @@ const ROOM_TEMPLATES: readonly RoomTemplate[] = [
   {
     id: 'split_alcoves',
     platforms: [
-      { x1: 2, x2: 6, dy: 4 },
-      { x1: 15, x2: 19, dy: 4 },
-      { x1: 8, x2: 13, dy: 2 },
-      { x1: 8, x2: 13, dy: 6 },
+      { x1: 2, x2: 6, dy: 3 },
+      { x1: 15, x2: 19, dy: 3 },
+      { x1: 8, x2: 13, dy: 4 },
+      { x1: 15, x2: 18, dy: 6 },
+      { x1: 8, x2: 13, dy: 7 },
     ],
     lootboxAnchors: [
-      { tx: 3, dy: 5 },
-      { tx: 18, dy: 5 },
+      { tx: 3, dy: 4 },
+      { tx: 17, dy: 7 },
     ],
     enemySlots: [
-      { tx: 4, dy: 5, pool: ['void_wisp', 'void_siphon'] },
-      { tx: 17, dy: 5, pool: ['void_wisp', 'void_leaper'] },
-      { tx: 11, dy: 3, pool: ['void_golem', 'void_stalker'] },
+      { tx: 4, dy: 4, pool: ['void_wisp', 'void_siphon'] },
+      { tx: 17, dy: 4, pool: ['void_wisp', 'void_leaper'] },
+      { tx: 11, dy: 5, pool: ['void_golem', 'void_stalker'] },
     ],
   },
   {
@@ -123,7 +126,7 @@ const ROOM_TEMPLATES: readonly RoomTemplate[] = [
       { x1: 3, x2: 8, dy: 2 },
       { x1: 10, x2: 14, dy: 4 },
       { x1: 15, x2: 19, dy: 6 },
-      { x1: 6, x2: 10, dy: 7 },
+      { x1: 6, x2: 12, dy: 7 },
     ],
     lootboxAnchors: [{ tx: 18, dy: 7 }],
     enemySlots: [
@@ -135,10 +138,11 @@ const ROOM_TEMPLATES: readonly RoomTemplate[] = [
   {
     id: 'pillar_pit',
     platforms: [
-      { x1: 4, x2: 6, dy: 3 },
-      { x1: 9, x2: 12, dy: 4 },
-      { x1: 15, x2: 17, dy: 3 },
-      { x1: 6, x2: 15, dy: 7 },
+      { x1: 3, x2: 7, dy: 3 },
+      { x1: 14, x2: 18, dy: 3 },
+      { x1: 8, x2: 13, dy: 4 },
+      { x1: 2, x2: 6, dy: 6 },
+      { x1: 8, x2: 13, dy: 7 },
     ],
     lootboxAnchors: [
       { tx: 5, dy: 4 },
@@ -146,8 +150,8 @@ const ROOM_TEMPLATES: readonly RoomTemplate[] = [
     ],
     enemySlots: [
       { tx: 11, dy: 1, pool: ['void_golem', 'void_stalker'] },
-      { tx: 8, dy: 8, pool: ['void_leaper', 'void_siphon'] },
-      { tx: 14, dy: 8, pool: ['void_wisp'] },
+      { tx: 4, dy: 7, pool: ['void_leaper', 'void_siphon'] },
+      { tx: 11, dy: 8, pool: ['void_wisp'] },
     ],
   },
   {
@@ -156,7 +160,7 @@ const ROOM_TEMPLATES: readonly RoomTemplate[] = [
       { x1: 2, x2: 7, dy: 3 },
       { x1: 14, x2: 19, dy: 3 },
       { x1: 6, x2: 15, dy: 5 },
-      { x1: 9, x2: 12, dy: 8 },
+      { x1: 9, x2: 12, dy: 7 },
     ],
     lootboxAnchors: [{ tx: 11, dy: 6 }],
     enemySlots: [
@@ -192,6 +196,7 @@ export function generateVoidTowerDungeon(rng: () => number = Math.random): Gener
     worldLock: null,
     revision: 1,
     worldKind: 'rift',
+    sceneryTheme: 'nebula_drift',
   };
 
   // Build outer walls & roof
@@ -244,10 +249,13 @@ export function generateVoidTowerDungeon(rng: () => number = Math.random): Gener
 
     let templateId = 'spawn_base';
     if (f === 0) {
-      // Floor 1 (Spawn Base): simple climbable platforms + 1-2 starter enemies
+      // Floor 1 (Spawn Base): reachable <=3-tile climb up to the x=9..11 ceiling shaft + starter enemies
       templateId = 'spawn_base';
-      for (let x = 14; x <= 18; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
-      for (let x = 8; x <= 13; x++) setTile(world, x, baseY - 6, ITEM_IDS.VOID_STONE_BRICK);
+      for (let x = 2; x <= 6; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
+      for (let x = 14; x <= 19; x++) setTile(world, x, baseY - 3, ITEM_IDS.VOID_STONE_BRICK);
+      for (let x = 8; x <= 12; x++) setTile(world, x, baseY - 4, ITEM_IDS.VOID_STONE_BRICK);
+      for (let x = 14; x <= 18; x++) setTile(world, x, baseY - 6, ITEM_IDS.VOID_STONE_BRICK);
+      for (let x = 8; x <= 12; x++) setTile(world, x, baseY - 7, ITEM_IDS.VOID_STONE_BRICK);
 
       const spawnTypes: DungeonEnemyType[] = rng() < 0.5 ? ['void_stalker'] : ['void_stalker', 'void_leaper'];
       spawnTypes.forEach((etype, idx) => {

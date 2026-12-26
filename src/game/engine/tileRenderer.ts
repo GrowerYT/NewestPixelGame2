@@ -30,6 +30,7 @@ import {
 import { getBiomeLightingTint, isEmissiveTile } from "../lighting/lightCatalog.ts";
 import { isHomeworldV2 } from "../homeworld.ts";
 import { resolvePlazaLandmarkAnchor } from "../tileRegistry.ts";
+import { drawDungeonTile } from "../dungeon/dungeonArt.ts";
 import type { WorldState } from "../worldGen.ts";
 import type { VisualSettings } from "../postfx/qualityConfig.ts";
 
@@ -507,8 +508,14 @@ export function paintTileToContext(
       fgId !== ITEM_IDS.TACKLE_BOX &&
       fgId !== ITEM_IDS.NOTICE_BOARD &&
       fgId !== ITEM_IDS.GATEWAY_PANEL &&
+      fgId !== ITEM_IDS.VOID_BARRIER &&
+      fgId !== ITEM_IDS.VOID_EXIT_PORTAL &&
       !isEnhancedGeneratorItem(fgId)
     ) {
+      if (fgId === ITEM_IDS.VOID_STONE_BRICK) {
+        drawDungeonTile(targetCtx, fgId, px, py, 0);
+        return;
+      }
       const fgGroup = getTileJoinGroup(fgId, 'fg');
       const fgJoinMode = getTileJoinMode(fgId, 'fg');
       const fgVariant = pickDeterministicTileVariant(fgId, tx, ty);

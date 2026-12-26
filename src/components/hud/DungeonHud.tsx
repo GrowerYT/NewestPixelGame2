@@ -93,6 +93,16 @@ export const DungeonHud: React.FC<DungeonHudProps> = ({
         </button>
       </div>
 
+      {/* Live Dungeon Event Banner */}
+      {snapshot.status === 'active' && snapshot.lastEventMessage && (
+        <div
+          data-testid="dungeon-event-pill"
+          className="fixed top-[calc(62px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3 py-1 rounded-full bg-[#130b2e]/88 border border-purple-400/55 text-[10.5px] font-pixel tracking-wide text-purple-100 shadow-lg whitespace-nowrap max-w-[92vw] truncate"
+        >
+          {snapshot.lastEventMessage}
+        </div>
+      )}
+
       {/* Temporary 3-Slot Dungeon Potion Bar */}
       {snapshot.status === 'active' && (
         <div

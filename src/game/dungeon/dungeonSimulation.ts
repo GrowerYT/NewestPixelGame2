@@ -76,6 +76,16 @@ export interface DungeonCoinDrop {
   lifeSec: number;
 }
 
+export type DungeonSimEvent =
+  | { type: 'barrier_shatter'; floorIndex: number; tiles: Array<{ tx: number; ty: number }> }
+  | { type: 'floor_clear'; floorIndex: number }
+  | { type: 'enemy_hit'; x: number; y: number; damage: number; killed: boolean; isBoss: boolean }
+  | { type: 'player_hit'; damage: number }
+  | { type: 'lootbox_open'; x: number; y: number; label: string }
+  | { type: 'coin_pickup'; x: number; y: number; value: number }
+  | { type: 'boss_enrage'; x: number; y: number }
+  | { type: 'exit_unlocked' };
+
 export interface DungeonRunState {
   status: 'active' | 'victory' | 'failed';
   floors: DungeonFloorMeta[];
@@ -107,6 +117,7 @@ export interface DungeonRunState {
   pooledVoidXp: number;
   enemiesDefeated: number;
   lastEventMessage: string | null;
+  pendingEvents: DungeonSimEvent[];
   nextSeq: number;
 }
 
@@ -203,6 +214,7 @@ export function createDungeonRunState(
     pooledVoidXp: 0,
     enemiesDefeated: 0,
     lastEventMessage: null,
+    pendingEvents: [],
     nextSeq: 1,
   };
 }
@@ -239,6 +251,7 @@ function applyPlayerDamage(state: DungeonRunState, rawDamage: number): void {
   const mitigated = Math.max(1, Math.round(rawDamage * (1 - state.armorPct)));
   state.hp = Math.max(0, state.hp - mitigated);
   state.invulnSec = DUNGEON_BASE_PLAYER_STATS.playerInvulnSec;
+  state.pendingEvents.push({ type: 'player_hit', damage: mitigated });
   if (state.hp <= 0) {
     state.status = 'failed';
     state.pooledVoidCoins = 0;
@@ -331,11 +344,21 @@ export function performPlayerDungeonAttack(
     enemy.hp = Math.max(0, enemy.hp - dmg);
     enemy.hitFlashSec = 0.14;
     enemy.vx = facing * (enemy.type === 'void_golem' || enemy.type === 'void_warden' ? 95 : 170);
+    const enemyKilled = enemy.hp <= 0;
+    state.pendingEvents.push({
+      type: 'enemy_hit',
+      x: ex,
+      y: enemy.y + 8,
+      damage: dmg,
+      killed: enemyKilled,
+      isBoss: DUNGEON_ENEMY_SPECS[enemy.type].isBoss,
+    });
 
     // Warden enrages below 50% HP and summons 1 add once
     if (enemy.type === 'void_warden' && !enemy.enraged && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
       enemy.enraged = true;
       state.lastEventMessage = 'Void Warden Enraged!';
+      state.pendingEvents.push({ type: 'boss_enrage', x: ex, y: ey });
       if (!enemy.summonedAdd) {
         enemy.summonedAdd = true;
         const addType: DungeonEnemyType = rng() < 0.5 ? 'void_wisp' : 'void_stalker';
@@ -368,7 +391,7 @@ export function performPlayerDungeonAttack(
       }
     }
 
-    if (enemy.hp <= 0) {
+    if (enemyKilled) {
       enemy.state = 'dead';
       state.enemiesDefeated += 1;
       const spec = DUNGEON_ENEMY_SPECS[enemy.type];
@@ -426,6 +449,12 @@ export function performPlayerDungeonAttack(
           box.rewardText = `${DUNGEON_POTION_SPECS[ptype].label} (Used)`;
         }
       }
+      state.pendingEvents.push({
+        type: 'lootbox_open',
+        x: bx,
+        y: by,
+        label: box.rewardText ?? 'Loot!',
+      });
     }
   }
 
@@ -448,11 +477,12 @@ export function stepDungeonSimulation(
   if (state.attackCooldownSec > 0) state.attackCooldownSec = Math.max(0, state.attackCooldownSec - dt);
   if (state.slashAnimSec > 0) state.slashAnimSec = Math.max(0, state.slashAnimSec - dt);
 
-  // Determine current floor from player vertical center
+  // Determine current floor from player vertical center (shared ceiling/floor row belongs to the upper floor)
   const playerTileY = Math.floor(playerCy / TILE_SIZE);
   let bestFloor = state.currentFloorIndex;
-  for (const f of state.floors) {
-    if (playerTileY <= f.baseY && playerTileY >= f.ceilingY) {
+  for (let i = state.floors.length - 1; i >= 0; i--) {
+    const f = state.floors[i];
+    if (playerTileY <= f.baseY && playerTileY > f.ceilingY) {
       bestFloor = f.floorIndex;
       break;
     }
@@ -575,10 +605,28 @@ export function stepDungeonSimulation(
     if (floorMeta) {
       const floorTopY = floorMeta.baseY * TILE_SIZE - enemy.height;
       const ceilBotY = (floorMeta.ceilingY + 1) * TILE_SIZE;
+      const prevBottom = enemy.y + enemy.height;
       if (!spec.isFlying) {
         enemy.vy = Math.min(480, enemy.vy + 520 * dt);
       }
-      enemy.y = Math.max(ceilBotY, Math.min(floorTopY, enemy.y + enemy.vy * dt));
+      let nextY = Math.max(ceilBotY, Math.min(floorTopY, enemy.y + enemy.vy * dt));
+      if (!spec.isFlying && enemy.vy >= 0) {
+        const nextBottom = nextY + enemy.height;
+        const footRow = Math.floor(nextBottom / TILE_SIZE);
+        const prevRow = Math.floor((prevBottom - 1) / TILE_SIZE);
+        if (footRow > prevRow && footRow >= 0 && footRow < world.height) {
+          const txLeft = Math.max(0, Math.floor((enemy.x + 4) / TILE_SIZE));
+          const txRight = Math.min(world.width - 1, Math.floor((enemy.x + enemy.width - 4) / TILE_SIZE));
+          for (let tx = txLeft; tx <= txRight; tx++) {
+            if (world.fg[footRow * world.width + tx] !== 0) {
+              nextY = footRow * TILE_SIZE - enemy.height;
+              enemy.vy = 0;
+              break;
+            }
+          }
+        }
+      }
+      enemy.y = nextY;
       if (enemy.y >= floorTopY) enemy.vy = 0;
     }
   }
@@ -606,7 +654,7 @@ export function stepDungeonSimulation(
     }
   }
 
-  // Step magnetized Void Coin drops
+  // Step magnetized Void Coin drops (rest on solid floors/platforms until collected)
   for (let i = state.coinDrops.length - 1; i >= 0; i--) {
     const coin = state.coinDrops[i];
     coin.lifeSec -= dt;
@@ -618,14 +666,31 @@ export function stepDungeonSimulation(
       coin.x += (dx / Math.max(1, dist)) * pull;
       coin.y += (dy / Math.max(1, dist)) * pull;
     } else {
+      const prevY = coin.y;
       coin.vy = Math.min(340, coin.vy + 420 * dt);
-      coin.x += coin.vx * dt;
+      coin.x = Math.max(TILE_SIZE + 8, Math.min((world.width - 1) * TILE_SIZE - 8, coin.x + coin.vx * dt));
       coin.y += coin.vy * dt;
       coin.vx *= Math.max(0, 1 - dt * 3);
+      if (coin.vy >= 0) {
+        const tx = Math.max(0, Math.min(world.width - 1, Math.floor(coin.x / TILE_SIZE)));
+        const nextRow = Math.floor((coin.y + 6) / TILE_SIZE);
+        const prevRow = Math.floor((prevY + 5) / TILE_SIZE);
+        if (nextRow > prevRow && nextRow >= 0 && nextRow < world.height && world.fg[nextRow * world.width + tx] !== 0) {
+          coin.y = nextRow * TILE_SIZE - 6;
+          coin.vy = 0;
+          coin.vx *= 0.4;
+        }
+      }
     }
     if (dist < 28 || coin.lifeSec <= 0) {
       if (dist < 28) {
         state.pooledVoidCoins += coin.value;
+        state.pendingEvents.push({
+          type: 'coin_pickup',
+          x: coin.x,
+          y: coin.y,
+          value: coin.value,
+        });
       }
       state.coinDrops.splice(i, 1);
     }
@@ -640,13 +705,28 @@ export function stepDungeonSimulation(
     if (!aliveOnFloor) {
       state.floorsCleared[floor.floorIndex] = true;
       state.pooledVoidXp += 25 + floor.floorIndex * 10;
+      const shatteredTiles: Array<{ tx: number; ty: number }> = [];
       for (const tile of floor.barrierTiles) {
         world.fg[tile.ty * world.width + tile.tx] = 0;
+        shatteredTiles.push(tile);
       }
-      state.lastEventMessage =
-        floor.floorIndex === state.floors.length - 1
-          ? 'Void Warden defeated! Exit Portal unlocked!'
-          : `Floor ${floor.floorIndex + 1} cleared! Barrier shattered!`;
+      if (shatteredTiles.length > 0) {
+        state.pendingEvents.push({
+          type: 'barrier_shatter',
+          floorIndex: floor.floorIndex,
+          tiles: shatteredTiles,
+        });
+      }
+      state.pendingEvents.push({
+        type: 'floor_clear',
+        floorIndex: floor.floorIndex,
+      });
+      if (floor.floorIndex === state.floors.length - 1) {
+        state.pendingEvents.push({ type: 'exit_unlocked' });
+        state.lastEventMessage = 'Void Warden defeated! Exit Portal unlocked!';
+      } else {
+        state.lastEventMessage = `Floor ${floor.floorIndex + 1} cleared! Barrier shattered!`;
+      }
     }
   }
 }
